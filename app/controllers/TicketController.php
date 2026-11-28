@@ -235,14 +235,16 @@ class TicketController
         $this->checkStaff();
 
         $staff_id = $_SESSION['user_id'];
+        $ticket_type = $_GET['filter_type'] ?? '';
         $status = $_GET['filter_status'] ?? '';
-        $start_date = $_GET['start_date'] ?? '';
-        $end_date = $_GET['end_date'] ?? '';
+        $start_date = !empty($_GET['start_date']) ? $_GET['start_date'] : date('Y-m-01');
+        $end_date = !empty($_GET['end_date']) ? $_GET['end_date'] : date('Y-m-d');
 
-        $tickets = $this->model->getStaffTickets($staff_id, $status, $start_date, $end_date);
+        $tickets = $this->model->getStaffTickets($staff_id, $status, $start_date, $end_date, $ticket_type);
 
         return [
             'tickets' => $tickets,
+            'filter_type' => $ticket_type,
             'filter_status' => $status,
             'start_date' => $start_date,
             'end_date' => $end_date

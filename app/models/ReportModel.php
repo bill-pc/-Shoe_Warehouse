@@ -122,13 +122,21 @@ class ReportModel
         return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
     }
 
-    public function getVariantFlowDetail()
+    public function getVariantFlowDetail($start_date = null, $end_date = null)
     {
+        $whereDate = '';
+        $params = [];
+        if ($start_date && $end_date) {
+            $whereDate = "WHERE t.created_at BETWEEN $1 AND $2";
+            $params = [$start_date . ' 00:00:00', $end_date . ' 23:59:59'];
+        }
+
         $sql = "WITH TopProducts AS (
                     SELECT p.product_id, SUM(t.quantity) as total_vol
                     FROM transactions t
                     JOIN product_variants pv ON t.variant_id = pv.variant_id
                     JOIN products p ON pv.product_id = p.product_id
+                    {$whereDate}
                     GROUP BY p.product_id ORDER BY total_vol DESC LIMIT 5
                 )
                 SELECT p.product_name, pv.size, pv.color, tp.total_vol,
@@ -138,36 +146,57 @@ class ReportModel
                 JOIN product_variants pv ON t.variant_id = pv.variant_id
                 JOIN products p ON pv.product_id = p.product_id
                 JOIN TopProducts tp ON p.product_id = tp.product_id
+                {$whereDate}
                 GROUP BY p.product_name, pv.size, pv.color, tp.total_vol
                 ORDER BY tp.total_vol DESC, (SUM(t.quantity)) DESC";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+
+        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
     // --- NHÓM 4: PHỤC VỤ BIỂU ĐỒ ---
-    public function getTop5BusiestDays()
+    public function getTop5BusiestDays($start_date = null, $end_date = null)
     {
         $sql = "SELECT 
                 DATE(created_at) as work_date, 
                 SUM(CASE WHEN transaction_type = 'IMPORT' THEN quantity ELSE 0 END) as total_import,
                 SUM(CASE WHEN transaction_type = 'EXPORT' THEN quantity ELSE 0 END) as total_export,
                 SUM(quantity) as total_vol
-            FROM transactions 
-            GROUP BY work_date 
-            ORDER BY total_vol DESC 
-            LIMIT 5";
-        $res = pg_query($this->conn, $sql);
-        return pg_fetch_all($res) ?: [];
+            FROM transactions";
+
+        $params = [];
+        if ($start_date && $end_date) {
+            $sql .= " WHERE created_at BETWEEN $1 AND $2";
+            $params = [$start_date . ' 00:00:00', $end_date . ' 23:59:59'];
+        }
+
+        $sql .= " GROUP BY work_date 
+                  ORDER BY total_vol DESC 
+                  LIMIT 5";
+
+        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
-    public function getTop5ProductFlow()
+
+    public function getTop5ProductFlow($start_date = null, $end_date = null)
     {
         $sql = "SELECT p.product_name, 
                 SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END) as total_import,
                 SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END) as total_export
                 FROM transactions t 
                 JOIN product_variants pv ON t.variant_id = pv.variant_id
-                JOIN products p ON pv.product_id = p.product_id
-                GROUP BY p.product_name ORDER BY (SUM(t.quantity)) DESC LIMIT 5";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+                JOIN products p ON pv.product_id = p.product_id";
+
+        $params = [];
+        if ($start_date && $end_date) {
+            $sql .= " WHERE t.created_at BETWEEN $1 AND $2";
+            $params = [$start_date . ' 00:00:00', $end_date . ' 23:59:59'];
+        }
+
+        $sql .= " GROUP BY p.product_name ORDER BY (SUM(t.quantity)) DESC LIMIT 5";
+
+        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
     public function getMonthlyTrend()
@@ -217,12 +246,21 @@ class ReportModel
         return $rows;
     }
 
-    public function getStaffPerformance()
+    public function getStaffPerformance($start_date = null, $end_date = null)
     {
         $sql = "SELECT u.full_name, COUNT(t.transaction_id) as total_tx 
-                FROM transactions t JOIN users u ON t.user_id = u.user_id 
-                GROUP BY u.full_name ORDER BY total_tx DESC LIMIT 3";
-        return pg_fetch_all(pg_query($this->conn, $sql)) ?: [];
+                FROM transactions t JOIN users u ON t.user_id = u.user_id";
+
+        $params = [];
+        if ($start_date && $end_date) {
+            $sql .= " WHERE t.created_at BETWEEN $1 AND $2";
+            $params = [$start_date . ' 00:00:00', $end_date . ' 23:59:59'];
+        }
+
+        $sql .= " GROUP BY u.full_name ORDER BY total_tx DESC LIMIT 3";
+
+        $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
     // --- CÁC HÀM PHỤC VỤ XUẤT BÁO CÁO EXCEL ---
@@ -315,6 +353,53 @@ class ReportModel
 
         $res = pg_query_params($this->conn, $sql, $params);
         return pg_fetch_all($res) ?: [];
+    }
+
+    /**
+     * Sheet Biểu đồ: So sánh lượt xuất nhập giữa các sản phẩm theo Tuần này vs Tuần trước hoặc Tháng này vs Tháng trước
+     */
+    public function getExcelPeriodComparison($period = 'week')
+    {
+        if ($period === 'month') {
+            $curCond = "date_trunc('month', t.created_at) = date_trunc('month', CURRENT_DATE)";
+            $prevCond = "date_trunc('month', t.created_at) = date_trunc('month', CURRENT_DATE - INTERVAL '1 month')";
+            $rangeCond = "t.created_at >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month')";
+        } else {
+            $curCond = "date_trunc('week', t.created_at) = date_trunc('week', CURRENT_DATE)";
+            $prevCond = "date_trunc('week', t.created_at) = date_trunc('week', CURRENT_DATE - INTERVAL '7 days')";
+            $rangeCond = "t.created_at >= date_trunc('week', CURRENT_DATE - INTERVAL '7 days')";
+        }
+
+        $sql = "SELECT
+                    p.product_name,
+                    COALESCE(SUM(CASE WHEN {$curCond} AND t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS current_import,
+                    COALESCE(SUM(CASE WHEN {$curCond} AND t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS current_export,
+                    COALESCE(SUM(CASE WHEN {$prevCond} AND t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS prev_import,
+                    COALESCE(SUM(CASE WHEN {$prevCond} AND t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS prev_export
+                FROM transactions t
+                JOIN product_variants pv ON t.variant_id = pv.variant_id
+                JOIN products p ON pv.product_id = p.product_id
+                WHERE {$rangeCond} AND p.is_deleted = false
+                GROUP BY p.product_id, p.product_name
+                HAVING SUM(t.quantity) > 0
+                ORDER BY SUM(t.quantity) DESC
+                LIMIT 10";
+
+        $res = pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Sheet Danh sách nhân viên: Lấy toàn bộ nhân sự (chưa bị xóa)
+     */
+    public function getExcelEmployees()
+    {
+        $sql = "SELECT user_id, full_name, role, phone_number, address, status, created_at
+                FROM users
+                WHERE is_deleted = false
+                ORDER BY user_id ASC";
+        $res = pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
 

@@ -43,6 +43,8 @@ function resetExportModal() {
     }
 
     // Reset các trường trong form xuất
+    const ticketCodeInput = document.getElementById('autofill_ticket_code');
+    const skuEl = document.getElementById('autofill_sku');
     const nameEl = document.getElementById('autofill_name');
     const brandEl = document.getElementById('autofill_brand');
     const colorEl = document.getElementById('autofill_color');
@@ -55,6 +57,8 @@ function resetExportModal() {
     const sameTypeListEl = document.getElementById('export_same_type_list');
     const warningMsgEl = document.getElementById('export_warning_msg');
 
+    if (ticketCodeInput) ticketCodeInput.value = '';
+    if (skuEl) skuEl.value = '';
     if (nameEl) nameEl.value = '';
     if (brandEl) brandEl.value = '';
     if (colorEl) colorEl.value = '';
@@ -212,6 +216,8 @@ async function autoFillExportForm(detailId) {
     document.getElementById('export_right_action').classList.add('d-flex');
 
     document.getElementById('autofill_ticket_code').value = currentExportTicketCode;
+    const skuInput = document.getElementById('autofill_sku');
+    if (skuInput) skuInput.value = item.sku || 'N/A';
     document.getElementById('autofill_brand').value = item.brand;
     document.getElementById('autofill_name').value = item.product_name;
     document.getElementById('autofill_color').value = item.color;

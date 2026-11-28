@@ -409,6 +409,12 @@ $summary_data = $summary_data ?? [];
 
 
 <script>
+    // Xóa tham số start_date/end_date trên URL sau khi đã render kết quả lọc
+    // để mỗi lần tải lại trang (F5) bộ lọc ngày tự động quay về ngày hiện tại
+    if (window.location.search.includes('start_date=') || window.location.search.includes('end_date=')) {
+        window.history.replaceState(null, '', window.location.pathname + '?page=report');
+    }
+
     window.dayData = <?= json_encode($top_5_days) ?>;
     window.brandData = <?= json_encode($brand_dist) ?>;
     window.flowData = <?= json_encode($product_flow) ?>;

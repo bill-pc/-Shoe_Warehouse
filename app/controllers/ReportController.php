@@ -9,6 +9,12 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Chart\Chart;
+use PhpOffice\PhpSpreadsheet\Chart\DataSeries;
+use PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues;
+use PhpOffice\PhpSpreadsheet\Chart\Legend;
+use PhpOffice\PhpSpreadsheet\Chart\PlotArea;
+use PhpOffice\PhpSpreadsheet\Chart\Title;
 
 /**
  * Controller xử lý các yêu cầu liên quan đến báo cáo và thống kê
@@ -68,25 +74,25 @@ class ReportController
         $start_date = $_GET['start_date'] ?? null;
         $end_date = $_GET['end_date'] ?? date('Y-m-d');
 
-        // Nếu không bấm nút Lọc thủ công mà chỉ chọn Combobox
+        // Nếu không bấm nút Lọc thủ công -> mặc định từ ngày mùng 1 đầu tháng hiện tại đến ngày hiện tại
         if (!isset($_GET['start_date'])) {
             if ($period == 'week') {
                 $start_date = date('Y-m-d', strtotime('-7 days'));
             } elseif ($period == 'month') {
                 $start_date = date('Y-m-d', strtotime('-30 days'));
             } else {
-                $start_date = date('Y-m-d');
+                $start_date = date('Y-m-01');
             }
         }
 
         return [
             'all_stats'     => $this->reportModel->getGeneralStats($start_date, $end_date),
-            'top_5_days'    => $this->reportModel->getTop5BusiestDays(),
-            'product_flow'  => $this->reportModel->getTop5ProductFlow(),
-            'variant_flow'  => $this->reportModel->getVariantFlowDetail(),
+            'top_5_days'    => $this->reportModel->getTop5BusiestDays($start_date, $end_date),
+            'product_flow'  => $this->reportModel->getTop5ProductFlow($start_date, $end_date),
+            'variant_flow'  => $this->reportModel->getVariantFlowDetail($start_date, $end_date),
             'inventory'     => $this->reportModel->getDetailedInventory(),
             'brand_dist'    => $this->reportModel->getBrandDistribution(),
-            'staff_perf'    => $this->reportModel->getStaffPerformance(),
+            'staff_perf'    => $this->reportModel->getStaffPerformance($start_date, $end_date),
             'summary_data'  => $this->reportModel->getActivitySummaryByRange($start_date, $end_date),
             'filter'        => ['start' => $start_date, 'end' => $end_date, 'period' => $period]
         ];
@@ -195,10 +201,14 @@ class ReportController
         $filename = "Báo cáo {$monthYear}.xlsx";
 
         // 2. Lấy dữ liệu từ Model
-        $brandSummary   = $this->reportModel->getExcelBrandSummary();
-        $inventory      = $this->reportModel->getExcelInventory();
-        $importData     = $this->reportModel->getExcelTransactionReport('IMPORT', $startDate, $endDate);
-        $exportData     = $this->reportModel->getExcelTransactionReport('EXPORT', $startDate, $endDate);
+        $brandSummary    = $this->reportModel->getExcelBrandSummary();
+        $inventory       = $this->reportModel->getExcelInventory();
+        $importData      = $this->reportModel->getExcelTransactionReport('IMPORT', $startDate, $endDate);
+        $exportData      = $this->reportModel->getExcelTransactionReport('EXPORT', $startDate, $endDate);
+        $variantFlowData = $this->reportModel->getVariantFlowDetail($startDate, $endDate);
+        $weekCompare     = $this->reportModel->getExcelPeriodComparison('week');
+        $monthCompare    = $this->reportModel->getExcelPeriodComparison('month');
+        $employeesData   = $this->reportModel->getExcelEmployees();
 
         // 3. Khởi tạo đối tượng Spreadsheet
         $spreadsheet = new Spreadsheet();
@@ -454,6 +464,239 @@ class ReportController
             $sheet4->getColumnDimension($col)->setAutoSize(true);
         }
 
+        // ==========================================
+        // SHEET 5: Biểu đồ thống kê (Tương tác động theo bảng dữ liệu)
+        // ==========================================
+        $sheet5 = $spreadsheet->createSheet();
+        $sheet5->setTitle('Biểu đồ thống kê');
+        $sheet5->setCellValue('A1', 'BIỂU ĐỒ THỐNG KÊ KHO HÀNG (TƯƠNG TÁC ĐỘNG)');
+        $sheet5->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => '198754']],
+        ]);
+
+        // --- BẢNG 1: Top sản phẩm & biến thể giao dịch nhiều nhất ---
+        $sheet5->setCellValue('A3', 'Sản phẩm - Biến thể');
+        $sheet5->setCellValue('B3', 'Nhập kho');
+        $sheet5->setCellValue('C3', 'Xuất kho');
+        $sheet5->setCellValue('D3', 'Tổng lưu chuyển');
+        $sheet5->getStyle('A3:D3')->applyFromArray($headerStyle);
+
+        $r = 4;
+        foreach ($variantFlowData as $vf) {
+            $label = $vf['product_name'] . ' (' . $vf['color'] . ' - Sz ' . $vf['size'] . ')';
+            $imp = (int)($vf['imp'] ?? 0);
+            $exp = (int)($vf['exp'] ?? 0);
+            $sheet5->setCellValue('A' . $r, $label);
+            $sheet5->setCellValue('B' . $r, $imp);
+            $sheet5->setCellValue('C' . $r, $exp);
+            $sheet5->setCellValue('D' . $r, $imp + $exp);
+            $r++;
+        }
+        $vfEndRow = max(4, $r - 1);
+        if ($r > 4) {
+            $sheet5->getStyle("A4:D{$vfEndRow}")->applyFromArray($borderStyle);
+            $sheet5->setAutoFilter("A3:D{$vfEndRow}");
+        }
+
+        // --- BẢNG 2: So sánh Xuất/Nhập Tuần này vs Tuần trước ---
+        $weekStartHeader = $vfEndRow + 3;
+        $sheet5->setCellValue('A' . $weekStartHeader, 'Sản phẩm (Tuần)');
+        $sheet5->setCellValue('B' . $weekStartHeader, 'Nhập tuần này');
+        $sheet5->setCellValue('C' . $weekStartHeader, 'Xuất tuần này');
+        $sheet5->setCellValue('D' . $weekStartHeader, 'Nhập tuần trước');
+        $sheet5->setCellValue('E' . $weekStartHeader, 'Xuất tuần trước');
+        $sheet5->getStyle("A{$weekStartHeader}:E{$weekStartHeader}")->applyFromArray($headerStyle);
+
+        $wr = $weekStartHeader + 1;
+        foreach ($weekCompare as $wc) {
+            $sheet5->setCellValue('A' . $wr, $wc['product_name']);
+            $sheet5->setCellValue('B' . $wr, (int)$wc['current_import']);
+            $sheet5->setCellValue('C' . $wr, (int)$wc['current_export']);
+            $sheet5->setCellValue('D' . $wr, (int)$wc['prev_import']);
+            $sheet5->setCellValue('E' . $wr, (int)$wc['prev_export']);
+            $wr++;
+        }
+        $weekEndRow = max($weekStartHeader + 1, $wr - 1);
+        if ($wr > $weekStartHeader + 1) {
+            $sheet5->getStyle("A" . ($weekStartHeader + 1) . ":E{$weekEndRow}")->applyFromArray($borderStyle);
+        }
+
+        // --- BẢNG 3: So sánh Xuất/Nhập Tháng này vs Tháng trước ---
+        $monthStartHeader = $weekEndRow + 3;
+        $sheet5->setCellValue('A' . $monthStartHeader, 'Sản phẩm (Tháng)');
+        $sheet5->setCellValue('B' . $monthStartHeader, 'Nhập tháng này');
+        $sheet5->setCellValue('C' . $monthStartHeader, 'Xuất tháng này');
+        $sheet5->setCellValue('D' . $monthStartHeader, 'Nhập tháng trước');
+        $sheet5->setCellValue('E' . $monthStartHeader, 'Xuất tháng trước');
+        $sheet5->getStyle("A{$monthStartHeader}:E{$monthStartHeader}")->applyFromArray($headerStyle);
+
+        $mr = $monthStartHeader + 1;
+        foreach ($monthCompare as $mc) {
+            $sheet5->setCellValue('A' . $mr, $mc['product_name']);
+            $sheet5->setCellValue('B' . $mr, (int)$mc['current_import']);
+            $sheet5->setCellValue('C' . $mr, (int)$mc['current_export']);
+            $sheet5->setCellValue('D' . $mr, (int)$mc['prev_import']);
+            $sheet5->setCellValue('E' . $mr, (int)$mc['prev_export']);
+            $mr++;
+        }
+        $monthEndRow = max($monthStartHeader + 1, $mr - 1);
+        if ($mr > $monthStartHeader + 1) {
+            $sheet5->getStyle("A" . ($monthStartHeader + 1) . ":E{$monthEndRow}")->applyFromArray($borderStyle);
+        }
+
+        foreach (range('A', 'E') as $col) {
+            $sheet5->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // --- TẠO CÁC BIỂU ĐỒ EXCEL NATIVE TRÊN SHEET 5 ---
+        $brandLastRow = max(2, count($brandSummary) + 1);
+
+        // 1. Biểu đồ Cơ Cấu Thương Hiệu (Doughnut Chart)
+        if (count($brandSummary) > 0) {
+            $catBrand = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Danh sách hãng'!\$A\$2:\$A\${$brandLastRow}", null, count($brandSummary))];
+            $valBrand = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Danh sách hãng'!\$C\$2:\$C\${$brandLastRow}", null, count($brandSummary))];
+            $lblBrand = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Danh sách hãng'!\$C\$1", null, 1)];
+
+            $series1 = new DataSeries(DataSeries::TYPE_DOUGHNUTCHART, null, range(0, count($valBrand) - 1), $lblBrand, $catBrand, $valBrand);
+            $chart1 = new Chart('chart_brand_structure', new Title('1. Cơ Cấu Thương Hiệu'), new Legend(Legend::POSITION_RIGHT, null, false), new PlotArea(null, [$series1]), true, DataSeries::EMPTY_AS_GAP);
+            $chart1->setTopLeftPosition('G3');
+            $chart1->setBottomRightPosition('N18');
+            $sheet5->addChart($chart1);
+
+            // 3. Biểu đồ Tồn Kho Theo Hãng (Column Chart)
+            $series3 = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valBrand) - 1), $lblBrand, $catBrand, $valBrand);
+            $series3->setPlotDirection(DataSeries::DIRECTION_COL);
+            $chart3 = new Chart('chart_brand_stock', new Title('3. Tồn Kho Theo Hãng'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series3]), true, DataSeries::EMPTY_AS_GAP);
+            $chart3->setTopLeftPosition('O3');
+            $chart3->setBottomRightPosition('V18');
+            $sheet5->addChart($chart3);
+        }
+
+        // 2. Biểu đồ Sản Phẩm Giao Dịch Nhiều Nhất (Chi tiết biến thể Xuất/Nhập)
+        if (count($variantFlowData) > 0) {
+            $vfCount = count($variantFlowData);
+            $catVf = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$A\$4:\$A\${$vfEndRow}", null, $vfCount)];
+            $lblVf = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\$3", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\$3", null, 1),
+            ];
+            $valVf = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$B\$4:\$B\${$vfEndRow}", null, $vfCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$C\$4:\$C\${$vfEndRow}", null, $vfCount),
+            ];
+            $series2 = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valVf) - 1), $lblVf, $catVf, $valVf);
+            $series2->setPlotDirection(DataSeries::DIRECTION_BAR);
+            $chart2 = new Chart('chart_top_variants', new Title('2. Sản Phẩm Giao Dịch Nhiều Nhất (Chi Tiết Biến Thể)'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series2]), true, DataSeries::EMPTY_AS_GAP);
+            $chart2->setTopLeftPosition('G20');
+            $chart2->setBottomRightPosition('V37');
+            $sheet5->addChart($chart2);
+        }
+
+        // 4a. Biểu đồ So Sánh Xuất Nhập Tuần Này vs Tuần Trước
+        if (count($weekCompare) > 0) {
+            $wStartData = $weekStartHeader + 1;
+            $wCount = count($weekCompare);
+            $catW = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$A\${$wStartData}:\$A\${$weekEndRow}", null, $wCount)];
+            $lblW = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\${$weekStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\${$weekStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$D\${$weekStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$E\${$weekStartHeader}", null, 1),
+            ];
+            $valW = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$B\${$wStartData}:\$B\${$weekEndRow}", null, $wCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$C\${$wStartData}:\$C\${$weekEndRow}", null, $wCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$D\${$wStartData}:\$D\${$weekEndRow}", null, $wCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$E\${$wStartData}:\$E\${$weekEndRow}", null, $wCount),
+            ];
+            $series4a = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valW) - 1), $lblW, $catW, $valW);
+            $series4a->setPlotDirection(DataSeries::DIRECTION_COL);
+            $chart4a = new Chart('chart_week_compare', new Title('4a. So Sánh Xuất Nhập: Tuần Này vs Tuần Trước'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series4a]), true, DataSeries::EMPTY_AS_GAP);
+            $chart4a->setTopLeftPosition('G39');
+            $chart4a->setBottomRightPosition('N55');
+            $sheet5->addChart($chart4a);
+        }
+
+        // 4b. Biểu đồ So Sánh Xuất Nhập Tháng Này vs Tháng Trước
+        if (count($monthCompare) > 0) {
+            $mStartData = $monthStartHeader + 1;
+            $mCount = count($monthCompare);
+            $catM = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$A\${$mStartData}:\$A\${$monthEndRow}", null, $mCount)];
+            $lblM = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\${$monthStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\${$monthStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$D\${$monthStartHeader}", null, 1),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$E\${$monthStartHeader}", null, 1),
+            ];
+            $valM = [
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$B\${$mStartData}:\$B\${$monthEndRow}", null, $mCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$C\${$mStartData}:\$C\${$monthEndRow}", null, $mCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$D\${$mStartData}:\$D\${$monthEndRow}", null, $mCount),
+                new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$E\${$mStartData}:\$E\${$monthEndRow}", null, $mCount),
+            ];
+            $series4b = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valM) - 1), $lblM, $catM, $valM);
+            $series4b->setPlotDirection(DataSeries::DIRECTION_COL);
+            $chart4b = new Chart('chart_month_compare', new Title('4b. So Sánh Xuất Nhập: Tháng Này vs Tháng Trước'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series4b]), true, DataSeries::EMPTY_AS_GAP);
+            $chart4b->setTopLeftPosition('O39');
+            $chart4b->setBottomRightPosition('V55');
+            $sheet5->addChart($chart4b);
+        }
+
+        // ==========================================
+        // SHEET 6: Danh sách nhân viên (Lọc theo Chức vụ và Mã nhân viên)
+        // ==========================================
+        $sheet6 = $spreadsheet->createSheet();
+        $sheet6->setTitle('Danh sách nhân viên');
+
+        $sheet6->setCellValue('A1', 'Mã nhân viên');
+        $sheet6->setCellValue('B1', 'Họ và tên');
+        $sheet6->setCellValue('C1', 'Chức vụ');
+        $sheet6->setCellValue('D1', 'Số điện thoại');
+        $sheet6->setCellValue('E1', 'Địa chỉ');
+        $sheet6->setCellValue('F1', 'Trạng thái');
+        $sheet6->setCellValue('G1', 'Ngày tạo tài khoản');
+
+        $roleLabels = [
+            'ADMIN'   => 'Quản trị viên',
+            'MANAGER' => 'Quản lý',
+            'STAFF'   => 'Nhân viên',
+        ];
+
+        $empRow = 2;
+        foreach ($employeesData as $emp) {
+            $roleCode = strtoupper($emp['role'] ?? '');
+            $roleText = $roleLabels[$roleCode] ?? $roleCode;
+            $isActive = ($emp['status'] === 't' || $emp['status'] === true || $emp['status'] === 1 || $emp['status'] === '1');
+            $createdAt = !empty($emp['created_at']) ? date('d/m/Y H:i', strtotime($emp['created_at'])) : 'N/A';
+
+            $sheet6->setCellValue('A' . $empRow, 'NV-' . str_pad((string)$emp['user_id'], 4, '0', STR_PAD_LEFT));
+            $sheet6->setCellValue('B' . $empRow, $emp['full_name'] ?? '');
+            $sheet6->setCellValue('C' . $empRow, $roleText);
+            $sheet6->setCellValue('D' . $empRow, $emp['phone_number'] ?? '');
+            $sheet6->setCellValue('E' . $empRow, $emp['address'] ?? '');
+            $sheet6->setCellValue('F' . $empRow, $isActive ? 'Đang hoạt động' : 'Đã khóa');
+            $sheet6->setCellValue('G' . $empRow, $createdAt);
+            $empRow++;
+        }
+
+        $sheet6->getStyle('A1:G1')->applyFromArray($headerStyle);
+        $sheet6->getRowDimension(1)->setRowHeight(28);
+
+        if ($empRow > 2) {
+            $sheet6->getStyle("A2:G" . ($empRow - 1))->applyFromArray($borderStyle);
+            $sheet6->getStyle("A2:A" . ($empRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet6->getStyle("C2:D" . ($empRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet6->getStyle("F2:G" . ($empRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            // Bật AutoFilter để lọc theo Chức vụ và Mã nhân viên
+            $sheet6->setAutoFilter("A1:G" . ($empRow - 1));
+        } else {
+            $sheet6->setAutoFilter("A1:G1");
+        }
+
+        foreach (range('A', 'G') as $col) {
+            $sheet6->getColumnDimension($col)->setAutoSize(true);
+        }
+
         // Đặt active sheet về sheet 1 khi mở file
         $spreadsheet->setActiveSheetIndex(0);
 
@@ -468,6 +711,7 @@ class ReportController
         header('Pragma: public');
 
         $writer = new Xlsx($spreadsheet);
+        $writer->setIncludeCharts(true);
         $writer->save('php://output');
         exit;
     }
