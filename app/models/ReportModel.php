@@ -266,51 +266,191 @@ class ReportModel
     // --- CÁC HÀM PHỤC VỤ XUẤT BÁO CÁO EXCEL ---
 
     /**
-     * Sheet 1: Danh sách các hãng (Tên hãng, Số lượng sản phẩm mỗi hãng, Tổng tồn số lượng hãng)
+     * Sheet 1: Danh sách các hãng kèm thống kê SKU sắp hết, tồn kho cao, hết hàng
      */
     public function getExcelBrandSummary()
-    {
-        $sql = "SELECT 
-                    c.category_name as brand,
-                    COUNT(DISTINCT p.product_id) as total_products,
-                    COALESCE(SUM(pv.stock), 0) as total_quantity
-                FROM categories c
-                LEFT JOIN products p ON c.category_id = p.category_id AND p.is_deleted = false
-                LEFT JOIN product_variants pv ON p.product_id = pv.product_id AND pv.is_deleted = false
-                WHERE c.is_deleted = false
-                GROUP BY c.category_id, c.category_name
-                ORDER BY c.category_name ASC";
-        $res = pg_query($this->conn, $sql);
-        return pg_fetch_all($res) ?: [];
-    }
-
-    /**
-     * Sheet 2: Tồn kho gom nhóm theo hãng (Mã SKU, Tên hãng, Tên sản phẩm, Màu, Size, Tổng số lượng, Trạng thái)
-     */
-    public function getExcelInventory()
     {
         require_once __DIR__ . '/../../config/stockconfig.php';
         $exportSubquery = getExport30DaysSqlSubquery();
 
-        $sql = "SELECT 
-                    COALESCE(pv.sku, 'N/A') as sku,
-                    c.category_name as brand,
+        $sql = "SELECT
+                    c.category_id,
+                    c.category_name AS brand,
+                    p.product_id,
+                    pv.variant_id,
+                    COALESCE(pv.stock, 0) AS stock,
+                    COALESCE(exp30.total_export_30d, 0) AS total_export_30d
+                FROM categories c
+                LEFT JOIN products p ON c.category_id = p.category_id AND p.is_deleted = false
+                LEFT JOIN product_variants pv ON p.product_id = pv.product_id AND pv.is_deleted = false
+                LEFT JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
+                WHERE c.is_deleted = false
+                ORDER BY c.category_name ASC";
+
+        $res = pg_query($this->conn, $sql);
+        $rows = $res ? (pg_fetch_all($res) ?: []) : [];
+
+        $brands = [];
+        foreach ($rows as $row) {
+            $bName = $row['brand'];
+            if (!isset($brands[$bName])) {
+                $brands[$bName] = [
+                    'brand'          => $bName,
+                    'product_ids'    => [],
+                    'total_quantity' => 0,
+                    'low_stock_cnt'  => 0,
+                    'high_stock_cnt' => 0,
+                    'out_stock_cnt'  => 0,
+                ];
+            }
+            if (!empty($row['product_id'])) {
+                $brands[$bName]['product_ids'][$row['product_id']] = true;
+            }
+            if (!empty($row['variant_id'])) {
+                $stock = (int)$row['stock'];
+                $brands[$bName]['total_quantity'] += $stock;
+                $m = calculateSmartStockMetrics($stock, (int)$row['total_export_30d']);
+                if ($m['status_code'] === 'OUT_OF_STOCK') {
+                    $brands[$bName]['out_stock_cnt']++;
+                } elseif ($m['status_code'] === 'LOW_STOCK') {
+                    $brands[$bName]['low_stock_cnt']++;
+                } elseif ($m['status_code'] === 'HIGH_STOCK') {
+                    $brands[$bName]['high_stock_cnt']++;
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($brands as $b) {
+            $result[] = [
+                'brand'          => $b['brand'],
+                'total_products' => count($b['product_ids']),
+                'total_quantity' => $b['total_quantity'],
+                'low_stock_cnt'  => $b['low_stock_cnt'],
+                'high_stock_cnt' => $b['high_stock_cnt'],
+                'out_stock_cnt'  => $b['out_stock_cnt'],
+            ];
+        }
+        return $result;
+    }
+
+    /**
+     * Sheet 2: Tồn kho theo hãng (đầy đủ 12 cột: tồn tháng trước, nhập/xuất trong tháng, tồn hiện tại, số ngày tồn, vị trí, trạng thái)
+     */
+    public function getExcelInventory($startDate = null, $endDate = null)
+    {
+        require_once __DIR__ . '/../../config/stockconfig.php';
+        $exportSubquery = getExport30DaysSqlSubquery();
+
+        $start = $startDate ? ($startDate . ' 00:00:00') : date('Y-m-01 00:00:00');
+        $end = $endDate ? ($endDate . ' 23:59:59') : date('Y-m-d 23:59:59');
+
+        $sql = "SELECT
+                    pv.variant_id,
+                    COALESCE(pv.sku, 'N/A') AS sku,
+                    c.category_name AS brand,
                     p.product_name,
                     pv.color,
                     pv.size,
-                    pv.stock as total_quantity,
-                    COALESCE(exp30.total_export_30d, 0) as total_export_30d
+                    pv.stock AS total_quantity,
+                    COALESCE(exp30.total_export_30d, 0) AS total_export_30d,
+                    COALESCE(m_tx.month_import, 0) AS month_import,
+                    COALESCE(m_tx.month_export, 0) AS month_export,
+                    first_imp.first_import_at
                 FROM product_variants pv
                 JOIN products p ON pv.product_id = p.product_id
                 JOIN categories c ON p.category_id = c.category_id
                 LEFT JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
+                LEFT JOIN (
+                    SELECT
+                        variant_id,
+                        SUM(CASE WHEN transaction_type = 'IMPORT' THEN quantity ELSE 0 END) AS month_import,
+                        SUM(CASE WHEN transaction_type = 'EXPORT' THEN quantity ELSE 0 END) AS month_export
+                    FROM transactions
+                    WHERE created_at BETWEEN $1 AND $2
+                    GROUP BY variant_id
+                ) m_tx ON pv.variant_id = m_tx.variant_id
+                LEFT JOIN (
+                    SELECT variant_id, MIN(created_at) AS first_import_at
+                    FROM transactions
+                    WHERE transaction_type = 'IMPORT'
+                    GROUP BY variant_id
+                ) first_imp ON pv.variant_id = first_imp.variant_id
                 WHERE pv.is_deleted = false AND p.is_deleted = false AND c.is_deleted = false
                 ORDER BY c.category_name ASC, p.product_name ASC, pv.color ASC, pv.size ASC";
-        $res = pg_query($this->conn, $sql);
-        $rows = pg_fetch_all($res) ?: [];
 
+        $res = pg_query_params($this->conn, $sql, [$start, $end]);
+        $rows = $res ? (pg_fetch_all($res) ?: []) : [];
+
+        // Quét vị trí lưu trữ & ngày nhập sớm nhất trên kệ từ shelves.layout
+        $locsByVariant = [];
+        $earliestShelfDateByVariant = [];
+        $resShelves = pg_query($this->conn, "SELECT shelf_name, layout FROM shelves WHERE is_deleted = true");
+        if ($resShelves) {
+            while ($sRow = pg_fetch_assoc($resShelves)) {
+                $sName = $sRow['shelf_name'];
+                $layout = json_decode($sRow['layout'], true);
+                if (!is_array($layout)) continue;
+                foreach ($layout as $tier => $slots) {
+                    if (!is_array($slots)) continue;
+                    foreach ($slots as $slotKey => $slotItems) {
+                        if (!is_array($slotItems)) continue;
+                        foreach ($slotItems as $sItem) {
+                            $vid = is_array($sItem) ? (int)($sItem['variant_id'] ?? 0) : (int)$sItem;
+                            if ($vid <= 0) continue;
+                            $locLabel = "Kệ {$sName}_{$tier}-{$slotKey}";
+                            $locsByVariant[$vid][$locLabel] = ($locsByVariant[$vid][$locLabel] ?? 0) + 1;
+
+                            if (is_array($sItem) && !empty($sItem['created_at'])) {
+                                $dt = $sItem['created_at'];
+                                if (!isset($earliestShelfDateByVariant[$vid]) || $dt < $earliestShelfDateByVariant[$vid]) {
+                                    $earliestShelfDateByVariant[$vid] = $dt;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        $nowTs = time();
         foreach ($rows as &$row) {
-            $metrics = calculateSmartStockMetrics($row['total_quantity'], $row['total_export_30d']);
+            $vid = (int)$row['variant_id'];
+            $curStock = (int)$row['total_quantity'];
+            $mImp = (int)$row['month_import'];
+            $mExp = (int)$row['month_export'];
+
+            // Tồn tháng trước = Tồn hiện tại - Nhập trong tháng + Xuất trong tháng
+            $row['prev_month_stock'] = max(0, $curStock - $mImp + $mExp);
+
+            // Số ngày tồn kho = ngày hiện tại - ngày đầu tiên biến thể được lưu vào kho (lấy ngày nhỏ nhất giữa lịch sử nhập và trên kệ)
+            $candidates = [];
+            if (!empty($row['first_import_at'])) $candidates[] = $row['first_import_at'];
+            if (!empty($earliestShelfDateByVariant[$vid])) $candidates[] = $earliestShelfDateByVariant[$vid];
+            $importDateStr = !empty($candidates) ? min($candidates) : null;
+
+            if ($curStock > 0 && !empty($importDateStr)) {
+                $ts = strtotime($importDateStr);
+                $row['days_in_stock'] = $ts ? max(0, (int)floor(($nowTs - $ts) / 86400)) : 0;
+            } else {
+                $row['days_in_stock'] = 0;
+            }
+
+            // Vị trí lưu trữ
+            if (!empty($locsByVariant[$vid])) {
+                $parts = [];
+                foreach ($locsByVariant[$vid] as $locLbl => $cnt) {
+                    $parts[] = "{$locLbl} ({$cnt})";
+                }
+                $row['storage_locations'] = implode(', ', $parts);
+            } else {
+                $row['storage_locations'] = $curStock > 0 ? 'Chưa xếp kệ' : '-';
+            }
+
+            $metrics = calculateSmartStockMetrics($curStock, (int)$row['total_export_30d']);
+            $row['min_stock'] = $metrics['min_stock'];
+            $row['target_stock'] = $metrics['target_stock'];
+            $row['suggested_import'] = $metrics['suggested_import'];
             $row['status_code'] = $metrics['status_code'];
             $row['status_label'] = $metrics['status_label'];
         }
@@ -320,39 +460,120 @@ class ReportModel
     }
 
     /**
-     * Sheet 3 & 4: Thông tin nhập kho / xuất kho theo khoảng thời gian (Mã phiếu, Mã lô hàng, Mã SKU, Tên hãng, Tên sản phẩm, Màu, Size, Tổng số lượng)
+     * Sheet 3 & 4: Thông tin nhập kho / xuất kho chi tiết kèm tồn trước & tồn sau mỗi giao dịch
      */
     public function getExcelTransactionReport($type, $startDate = null, $endDate = null)
     {
         $tType = strtoupper($type);
-        $sql = "SELECT 
-                    COALESCE(tk.ticket_code, t.reference_id, 'N/A') as ticket_code,
-                    COALESCE(tk.batch_code, 'N/A') as batch_code,
-                    COALESCE(pv.sku, 'N/A') as sku,
-                    c.category_name as brand,
-                    p.product_name,
-                    pv.color,
-                    pv.size,
-                    SUM(t.quantity) as total_quantity
-                FROM transactions t
-                JOIN product_variants pv ON t.variant_id = pv.variant_id
-                JOIN products p ON pv.product_id = p.product_id
-                JOIN categories c ON p.category_id = c.category_id
-                LEFT JOIN tickets tk ON t.reference_id = tk.ticket_code
-                WHERE t.transaction_type = $1";
-        
         $params = [$tType];
+        $dateFilter = '';
         if ($startDate && $endDate) {
-            $sql .= " AND t.created_at BETWEEN $2 AND $3";
+            $dateFilter = " AND tx.created_at BETWEEN $2 AND $3";
             $params[] = $startDate . ' 00:00:00';
             $params[] = $endDate . ' 23:59:59';
         }
 
-        $sql .= " GROUP BY tk.ticket_code, t.reference_id, tk.batch_code, pv.sku, c.category_name, p.product_name, pv.color, pv.size
-                  ORDER BY tk.ticket_code ASC, c.category_name ASC, p.product_name ASC, pv.color ASC, pv.size ASC";
+        // Tính chính xác tồn trước & tồn sau tại thời điểm giao dịch bằng Window Function ngược từ pv.stock hiện tại
+        $sql = "WITH tx_running AS (
+                    SELECT
+                        t.transaction_id,
+                        t.variant_id,
+                        t.transaction_type,
+                        t.quantity,
+                        t.user_id,
+                        t.reference_id,
+                        t.created_at,
+                        pv.stock AS current_stock,
+                        COALESCE(
+                            SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE -t.quantity END)
+                            OVER (
+                                PARTITION BY t.variant_id
+                                ORDER BY t.created_at DESC, t.transaction_id DESC
+                                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                            ),
+                            0
+                        ) AS net_after
+                    FROM transactions t
+                    JOIN product_variants pv ON t.variant_id = pv.variant_id
+                )
+                SELECT
+                    COALESCE(tk.ticket_code, tx.reference_id, 'N/A') AS ticket_code,
+                    COALESCE(tk.batch_code, 'N/A') AS batch_code,
+                    tx.created_at AS tx_date,
+                    COALESCE(pv.sku, 'N/A') AS sku,
+                    c.category_name AS brand,
+                    p.product_name,
+                    pv.color,
+                    pv.size,
+                    tx.quantity AS total_quantity,
+                    GREATEST(0, tx.current_stock - tx.net_after) AS stock_after,
+                    GREATEST(0,
+                        CASE
+                            WHEN tx.transaction_type = 'IMPORT' THEN (tx.current_stock - tx.net_after) - tx.quantity
+                            ELSE (tx.current_stock - tx.net_after) + tx.quantity
+                        END
+                    ) AS stock_before,
+                    COALESCE(u.full_name, 'N/A') AS staff_name,
+                    COALESCE(tk.status, 'COMPLETED') AS ticket_status
+                FROM tx_running tx
+                JOIN product_variants pv ON tx.variant_id = pv.variant_id
+                JOIN products p ON pv.product_id = p.product_id
+                JOIN categories c ON p.category_id = c.category_id
+                LEFT JOIN users u ON tx.user_id = u.user_id
+                LEFT JOIN tickets tk ON tx.reference_id = tk.ticket_code
+                WHERE tx.transaction_type = $1 {$dateFilter}
+                ORDER BY tx.created_at DESC, tx.transaction_id DESC";
 
         $res = pg_query_params($this->conn, $sql, $params);
-        return pg_fetch_all($res) ?: [];
+        return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Sheet 5: Thống kê sức chứa kho (Tổng số kệ, tổng ô, ô đang dùng, ô trống, tỷ lệ sử dụng sức chứa)
+     */
+    public function getExcelWarehouseCapacity()
+    {
+        $sql = "SELECT shelf_id, max_capacity_per_slot, layout
+                FROM shelves
+                WHERE is_deleted = true AND status = true";
+        $res = pg_query($this->conn, $sql);
+        $shelves = $res ? (pg_fetch_all($res) ?: []) : [];
+
+        $totalShelves = count($shelves);
+        $totalSlots = 0;
+        $usedSlots = 0;
+        $totalCapacity = 0;
+        $totalUsedQty = 0;
+
+        foreach ($shelves as $s) {
+            $maxCap = max(1, (int)$s['max_capacity_per_slot']);
+            $layout = json_decode($s['layout'], true);
+            if (!is_array($layout)) continue;
+            foreach ($layout as $slots) {
+                if (!is_array($slots)) continue;
+                foreach ($slots as $items) {
+                    $totalSlots++;
+                    $totalCapacity += $maxCap;
+                    $cnt = is_array($items) ? count($items) : 0;
+                    if ($cnt > 0) {
+                        $usedSlots++;
+                        $totalUsedQty += $cnt;
+                    }
+                }
+            }
+        }
+
+        $emptySlots = max(0, $totalSlots - $usedSlots);
+        $usageRate = $totalCapacity > 0 ? round(($totalUsedQty / $totalCapacity) * 100, 2) : 0;
+
+        return [
+            'total_shelves'  => $totalShelves,
+            'total_slots'    => $totalSlots,
+            'total_capacity' => $totalCapacity,
+            'used_slots'     => $usedSlots,
+            'empty_slots'    => $emptySlots,
+            'usage_rate_pct' => $usageRate,
+        ];
     }
 
     /**
@@ -372,6 +593,8 @@ class ReportModel
 
         $sql = "SELECT
                     p.product_name,
+                    pv.color,
+                    pv.size,
                     COALESCE(SUM(CASE WHEN {$curCond} AND t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS current_import,
                     COALESCE(SUM(CASE WHEN {$curCond} AND t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS current_export,
                     COALESCE(SUM(CASE WHEN {$prevCond} AND t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS prev_import,
@@ -379,8 +602,8 @@ class ReportModel
                 FROM transactions t
                 JOIN product_variants pv ON t.variant_id = pv.variant_id
                 JOIN products p ON pv.product_id = p.product_id
-                WHERE {$rangeCond} AND p.is_deleted = false
-                GROUP BY p.product_id, p.product_name
+                WHERE {$rangeCond} AND p.is_deleted = false AND pv.is_deleted = false
+                GROUP BY pv.variant_id, p.product_name, pv.color, pv.size
                 HAVING SUM(t.quantity) > 0
                 ORDER BY SUM(t.quantity) DESC
                 LIMIT 10";
@@ -390,14 +613,42 @@ class ReportModel
     }
 
     /**
-     * Sheet Danh sách nhân viên: Lấy toàn bộ nhân sự (chưa bị xóa)
+     * Sheet Danh sách nhân viên: Kèm số phiếu nhập/xuất đã thực hiện và tổng số lượng nhập/xuất
      */
     public function getExcelEmployees()
     {
-        $sql = "SELECT user_id, full_name, role, phone_number, address, status, created_at
-                FROM users
-                WHERE is_deleted = false
-                ORDER BY user_id ASC";
+        $sql = "SELECT
+                    u.user_id,
+                    u.full_name,
+                    u.role,
+                    u.phone_number,
+                    u.address,
+                    u.status,
+                    u.created_at,
+                    COALESCE(tk_stats.import_tickets, 0) AS import_tickets,
+                    COALESCE(tk_stats.export_tickets, 0) AS export_tickets,
+                    COALESCE(tx_stats.total_import_qty, 0) AS total_import_qty,
+                    COALESCE(tx_stats.total_export_qty, 0) AS total_export_qty
+                FROM users u
+                LEFT JOIN (
+                    SELECT
+                        staff_id,
+                        COUNT(*) FILTER (WHERE ticket_type = 'IMPORT' AND status IN ('COMPLETED', 'COMPLETE_DIFF')) AS import_tickets,
+                        COUNT(*) FILTER (WHERE ticket_type = 'EXPORT' AND status IN ('COMPLETED', 'COMPLETE_DIFF')) AS export_tickets
+                    FROM tickets
+                    WHERE is_deleted = false
+                    GROUP BY staff_id
+                ) tk_stats ON u.user_id = tk_stats.staff_id
+                LEFT JOIN (
+                    SELECT
+                        user_id,
+                        SUM(CASE WHEN transaction_type = 'IMPORT' THEN quantity ELSE 0 END) AS total_import_qty,
+                        SUM(CASE WHEN transaction_type = 'EXPORT' THEN quantity ELSE 0 END) AS total_export_qty
+                    FROM transactions
+                    GROUP BY user_id
+                ) tx_stats ON u.user_id = tx_stats.user_id
+                WHERE u.is_deleted = false
+                ORDER BY u.user_id ASC";
         $res = pg_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
