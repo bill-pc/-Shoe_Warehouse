@@ -1,8 +1,11 @@
 # Sử dụng PHP 8.0 kèm Apache (tương thích chính xác với phiên bản PHP 8.0.30 của project hiện tại)
 FROM php:8.0-apache
 
-# 1. Cài đặt các thư viện hệ thống cần thiết cho PHP extensions và Composer
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 1. Chuyển repo Debian 11 (Bullseye) sang archive.debian.org (do Bullseye đã chuyển sang kho lưu trữ)
+#    rồi cài đặt các thư viện hệ thống cần thiết cho PHP extensions và Composer
+RUN printf "deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n" > /etc/apt/sources.list \
+    && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until \
+    && apt-get update && apt-get install -y --no-install-recommends \
     git \
     unzip \
     libpq-dev \
