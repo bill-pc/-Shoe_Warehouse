@@ -178,6 +178,28 @@ class ImportModel
                     // Đẩy giày vào các ô kệ đã chọn (kèm ticket_id và ngày lưu created_at)
                     if (count($locations) > 0) {
                         $this->addItemsToShelves($locations, $ticket_id, date('Y-m-d H:i:s'));
+
+                        // Lưu cố định snapshot vị trí tại thời điểm nhập kho vào ticket_details.note
+                        // để lịch sử phiếu và mã QR không bị thay đổi khi kho xuất/nhập sau này
+                        $resNote = pg_query_params(
+                            $this->conn,
+                            "SELECT note FROM ticket_details WHERE ticket_id = $1 AND variant_id = $2 LIMIT 1",
+                            [$ticket_id, $v_id]
+                        );
+                        $existingNote = ($resNote && ($nRow = pg_fetch_assoc($resNote))) ? trim((string)($nRow['note'] ?? '')) : '';
+                        if ($existingNote !== '' && $existingNote[0] !== '[' && $existingNote[0] !== '{') {
+                            $snapshotNote = json_encode([
+                                'note' => $existingNote,
+                                'locations' => $locations
+                            ], JSON_UNESCAPED_UNICODE);
+                        } else {
+                            $snapshotNote = $row['putaway_locations'];
+                        }
+                        pg_query_params(
+                            $this->conn,
+                            "UPDATE ticket_details SET note = $1 WHERE ticket_id = $2 AND variant_id = $3",
+                            [$snapshotNote, $ticket_id, $v_id]
+                        );
                     }
                 }
             }

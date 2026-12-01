@@ -13,9 +13,9 @@ class TransactionController
 
     public function index()
     {
-        // Tiếp nhận các tham số tìm kiếm & lọc ngày
-        $fromDate    = $_GET['from_date'] ?? null;
-        $toDate      = $_GET['to_date'] ?? null;
+        // Tiếp nhận các tham số tìm kiếm & lọc ngày (mặc định theo tháng hiện tại: 01/MM -> hôm nay)
+        $fromDate    = !empty($_GET['from_date']) ? $_GET['from_date'] : date('Y-m-01');
+        $toDate      = !empty($_GET['to_date']) ? $_GET['to_date'] : date('Y-m-d');
         $searchQuery = $_GET['search'] ?? null; // Ô tìm kiếm chung duy nhất
 
         $manager_id = null;
@@ -29,7 +29,9 @@ class TransactionController
 
         return [
             'importHistory' => $importHistory,
-            'exportHistory' => $exportHistory
+            'exportHistory' => $exportHistory,
+            'from_date'     => $fromDate,
+            'to_date'       => $toDate,
         ];
     }
 

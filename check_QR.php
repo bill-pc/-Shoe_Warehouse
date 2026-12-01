@@ -38,12 +38,108 @@ if (!$item) {
     ");
 }
 
-$imgName = trim($item['product_image']);
-$imgSrc = $imgName ? "/Shoe_Warehouse/public/assets/img_product/" . rawurlencode($imgName) : "/Shoe_Warehouse/public/assets/images/placeholder.png";
-// Nhận các thông số nhập kho bổ sung từ QR URL
+$imgName = trim($item['product_image'] ?? '');
+$imgFile = $imgName ? (__DIR__ . '/public/assets/img_product/' . basename($imgName)) : '';
+
+$imgSrc = '';
+if ($imgFile && is_file($imgFile) && is_readable($imgFile)) {
+    $imgInfo = @getimagesize($imgFile);
+    $ext = strtolower(pathinfo($imgFile, PATHINFO_EXTENSION));
+    $extMimeMap = [
+        'jpg'  => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png'  => 'image/png',
+        'webp' => 'image/webp',
+        'gif'  => 'image/gif',
+    ];
+    $mime = $imgInfo['mime'] ?? ($extMimeMap[$ext] ?? 'image/jpeg');
+    $rawBytes = @file_get_contents($imgFile);
+    if ($rawBytes !== false && strlen($rawBytes) > 0) {
+        $imgSrc = 'data:' . $mime . ';base64,' . base64_encode($rawBytes);
+    }
+}
+if ($imgSrc === '') {
+    $imgSrc = 'https://placehold.co/300x300?text=No+Image';
+}
+// Nhận các thông số nhập/xuất kho bổ sung từ QR URL
+$tid = (int)($_GET['tid'] ?? 0);
 $import_date = $_GET['import_date'] ?? null;
 $staff_id = $_GET['staff_id'] ?? null;
 $staff_name = $_GET['staff_name'] ?? null;
+
+$ticketType = 'IMPORT';
+if ($tid > 0) {
+    $resTkType = pg_query_params($conn, "SELECT ticket_type FROM tickets WHERE ticket_id = $1 LIMIT 1", [$tid]);
+    if ($resTkType && ($tkRow = pg_fetch_assoc($resTkType))) {
+        $ticketType = strtoupper(trim($tkRow['ticket_type'] ?? 'IMPORT'));
+    }
+}
+$isExportTicket = ($ticketType === 'EXPORT');
+
+// Truy xuất vị trí lưu trữ cố định tại thời điểm lưu phiếu (tid):
+// Ưu tiên 1: Snapshot JSON lưu trong ticket_details.note / ticket_import_temp.putaway_locations (không bị thay đổi khi kho xuất/nhập sau này)
+// Ưu tiên 2: Dự phòng quét shelves.layout theo ticket_id cho các phiếu cũ chưa lưu snapshot
+$displayLocations = [];
+if ($tid > 0) {
+    $shelfNameMap = [];
+    $resShelves = pg_query($conn, "SELECT shelf_id, shelf_name, layout FROM shelves WHERE is_deleted = true");
+    $allShelvesRows = $resShelves ? (pg_fetch_all($resShelves) ?: []) : [];
+    foreach ($allShelvesRows as $sRow) {
+        $shelfNameMap[(string)$sRow['shelf_id']] = $sRow['shelf_name'];
+    }
+
+    $sqlLoc = "SELECT td.note, tit.putaway_locations
+               FROM ticket_details td
+               LEFT JOIN ticket_import_temp tit ON td.ticket_id = tit.ticket_id AND td.variant_id = tit.variant_id
+               WHERE td.ticket_id = $1 AND td.variant_id = $2
+               LIMIT 1";
+    $resLoc = pg_query_params($conn, $sqlLoc, [$tid, $vid]);
+    if ($resLoc && ($locRow = pg_fetch_assoc($resLoc))) {
+        $rawJson = !empty($locRow['putaway_locations']) ? $locRow['putaway_locations'] : ($locRow['note'] ?? '');
+        $trimmedRaw = is_string($rawJson) ? trim($rawJson) : '';
+        if ($trimmedRaw !== '' && ($trimmedRaw[0] === '[' || $trimmedRaw[0] === '{')) {
+            $decoded = json_decode($trimmedRaw, true);
+            if (is_array($decoded)) {
+                $locArray = isset($decoded['locations']) && is_array($decoded['locations']) ? $decoded['locations'] : $decoded;
+                foreach ($locArray as $loc) {
+                    if (!is_array($loc)) continue;
+                    $sName = $loc['shelf_name'] ?? ($shelfNameMap[(string)($loc['shelf_id'] ?? '')] ?? ('#' . ($loc['shelf_id'] ?? '?')));
+                    $slotPart = $loc['slot_code'] ?? ((isset($loc['tier'], $loc['slot'])) ? "{$loc['tier']}-{$loc['slot']}" : '');
+                    $qtyVal = (int)($loc['qty'] ?? 0);
+                    if ($slotPart !== '' && $qtyVal > 0) {
+                        $locLabel = "Kệ {$sName}_{$slotPart}";
+                        $displayLocations[$locLabel] = ($displayLocations[$locLabel] ?? 0) + $qtyVal;
+                    }
+                }
+            }
+        }
+    }
+
+    // Dự phòng cho phiếu nhập cũ chưa lưu snapshot vào ticket_details.note
+    if (empty($displayLocations)) {
+        foreach ($allShelvesRows as $sRow) {
+            $sName = $sRow['shelf_name'];
+            $layout = json_decode($sRow['layout'], true);
+            if (!is_array($layout)) continue;
+            foreach ($layout as $tier => $slots) {
+                if (!is_array($slots)) continue;
+                foreach ($slots as $slotKey => $slotItems) {
+                    if (!is_array($slotItems)) continue;
+                    foreach ($slotItems as $sItem) {
+                        if (is_array($sItem)
+                            && (int)($sItem['variant_id'] ?? 0) === $vid
+                            && isset($sItem['ticket_id'])
+                            && (int)$sItem['ticket_id'] === $tid
+                        ) {
+                            $locLabel = "Kệ {$sName}_{$tier}-{$slotKey}";
+                            $displayLocations[$locLabel] = ($displayLocations[$locLabel] ?? 0) + 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 ?>
 
@@ -136,7 +232,7 @@ $staff_name = $_GET['staff_name'] ?? null;
 
                 <div class="card product-card border-0">
                     <div class="product-img-wrapper">
-                        <img src="<?= $imgSrc ?>" onerror="this.src='/Shoe_Warehouse/public/assets/images/placeholder.png'" class="product-img" alt="Product Image">
+                        <img src="<?= $imgSrc ?>" onerror="this.onerror=null; this.src='https://placehold.co/300x300?text=No+Image';" class="product-img" alt="Product Image">
                     </div>
                     <div class="card-body p-4">
                         <div class="text-center mb-4">
@@ -178,18 +274,61 @@ $staff_name = $_GET['staff_name'] ?? null;
                             <hr class="my-4 text-muted">
 
                             <div class="text-center">
-                                <h5 class="fw-bold text-success mb-3">
-                                    <i class="fas fa-check-circle me-2"></i>ĐÃ NHẬP KHO
-                                </h5>
-                                <p class="mb-2"><strong class="text-dark">Ngày nhập:</strong> <span class="text-secondary"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($import_date))) ?></span></p>
-                                <?php if ($staff_id): ?>
-                                    <p class="mb-2"><strong class="text-dark">Mã nhân viên nhập:</strong> <span class="text-secondary">#<?= htmlspecialchars($staff_id) ?></span></p>
-                                <?php endif; ?>
-                                <?php if ($staff_name): ?>
-                                    <p><strong class="text-dark">Nhân viên thực hiện:</strong> <span class="text-secondary"><?= htmlspecialchars($staff_name) ?></span></p>
+                                <?php if ($isExportTicket): ?>
+                                    <h5 class="fw-bold text-danger mb-3">
+                                        <i class="fas fa-box-open me-2"></i>ĐÃ XUẤT KHO
+                                    </h5>
+                                    <p class="mb-2"><strong class="text-dark">Ngày xuất:</strong> <span class="text-secondary"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($import_date))) ?></span></p>
+                                    <?php if ($staff_id): ?>
+                                        <p class="mb-2"><strong class="text-dark">Mã nhân viên xuất:</strong> <span class="text-secondary"><?= htmlspecialchars($staff_id) ?></span></p>
+                                    <?php endif; ?>
+                                    <?php if ($staff_name): ?>
+                                        <p class="mb-2"><strong class="text-dark">Người xuất kho:</strong> <span class="text-secondary"><?= htmlspecialchars($staff_name) ?></span></p>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <h5 class="fw-bold text-success mb-3">
+                                        <i class="fas fa-check-circle me-2"></i>ĐÃ NHẬP KHO
+                                    </h5>
+                                    <p class="mb-2"><strong class="text-dark">Ngày nhập:</strong> <span class="text-secondary"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($import_date))) ?></span></p>
+                                    <?php if ($staff_id): ?>
+                                        <p class="mb-2"><strong class="text-dark">Mã nhân viên nhập:</strong> <span class="text-secondary"><?= htmlspecialchars($staff_id) ?></span></p>
+                                    <?php endif; ?>
+                                    <?php if ($staff_name): ?>
+                                        <p class="mb-2"><strong class="text-dark">Nhân viên thực hiện:</strong> <span class="text-secondary"><?= htmlspecialchars($staff_name) ?></span></p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
+
+                        <hr class="my-4 text-muted">
+                        <div class="text-center">
+                            <h6 class="fw-bold text-primary mb-3">
+                                <i class="fas fa-map-marker-alt text-danger me-2"></i><?= $isExportTicket ? 'VỊ TRÍ ĐÃ LẤY HÀNG RA' : 'VỊ TRÍ LƯU TRỮ TRONG PHIẾU' ?>
+                            </h6>
+                            <?php if (!empty($displayLocations)): ?>
+                                <?php $locEntries = array_keys($displayLocations); $totalLocs = count($locEntries); ?>
+                                <div class="row g-2 text-start">
+                                    <?php foreach ($locEntries as $idx => $locLabel):
+                                        $qtyCount = (int)$displayLocations[$locLabel];
+                                        $hiddenClass = ($idx >= 10) ? 'd-none extra-qr-loc' : '';
+                                    ?>
+                                        <div class="col-6 <?= $hiddenClass ?>">
+                                            <div class="border rounded bg-light px-2 py-2 small fw-semibold text-dark text-center text-truncate" title="<?= htmlspecialchars($locLabel) ?> (<?= $qtyCount ?> đôi)">
+                                                <i class="fas fa-layer-group text-primary me-1"></i><?= htmlspecialchars($locLabel) ?> (<?= $qtyCount ?>)
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                                <?php if ($totalLocs > 10): ?>
+                                    <button type="button" id="btnShowMoreQrLocs" class="btn btn-link btn-sm text-primary fw-bold text-decoration-none mt-2"
+                                        onclick="document.querySelectorAll('.extra-qr-loc').forEach(el => el.classList.remove('d-none')); this.remove();">
+                                        Xem thêm (+<?= $totalLocs - 10 ?> vị trí)
+                                    </button>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <p class="text-muted small mb-0">Chưa có dữ liệu vị trí lưu trữ cho phiếu này.</p>
+                            <?php endif; ?>
+                        </div>
 
                     </div>
                     <div class="card-footer bg-white border-0 text-center pb-4">

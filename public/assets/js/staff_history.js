@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </td>
                         <td class="text-center pe-4">
                             <button type="button" class="btn btn-sm btn-outline-dark"
-                                onclick="printImportTicketQR('${item.sku || ''}', '${item.product_name.replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${item.color}', '${item.size}', '${item.variant_id}', '${item.import_date || ''}', '${item.staff_id || ''}', '${(item.staff_name || '').replace(/'/g, "\\'").replace(/"/g, '\\"')}')"
+                                onclick="printImportTicketQR('${item.sku || ''}', '${item.product_name.replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${item.color}', '${item.size}', '${item.variant_id}', '${item.import_date || ''}', '${item.staff_id || ''}', '${(item.staff_name || '').replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${ticketId}', '${ticketCode}')"
                                 title="In mã QR Nhập Kho">
                                 <i class="fas fa-qrcode"></i>
                             </button>
@@ -122,14 +122,16 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     // Các hàm in mã QR cho Chi Tiết Phiếu Nhập
-    window.printImportTicketQR = function (sku, name, color, size, vid, importDate, staffId, staffName) {
+    window.printImportTicketQR = function (sku, name, color, size, vid, importDate, staffId, staffName, tid = '', ticketCode = '') {
         if (!vid || vid === 'undefined') {
             alert("Lỗi: Không tìm thấy ID biến thể!");
             return;
         }
 
-        const baseUrl = window.QR_BASE_URL || "https://countless-henna-obtain.ngrok-free.dev/Shoe_Warehouse/";
-        const targetUrl = `${baseUrl}check_QR.php?vid=${vid}&import_date=${encodeURIComponent(importDate)}&staff_id=${staffId}&staff_name=${encodeURIComponent(staffName)}`;
+        const isExport = String(ticketCode || '').toUpperCase().startsWith('PX-');
+        const defaultBase = window.location.origin + window.location.pathname.replace(/\/public\/.*$/, '/');
+        const baseUrl = window.QR_BASE_URL || defaultBase;
+        const targetUrl = `${baseUrl}check_QR.php?tid=${encodeURIComponent(tid || '')}&vid=${vid}&import_date=${encodeURIComponent(importDate)}&staff_id=${staffId}&staff_name=${encodeURIComponent(staffName)}`;
         const qrImageUrl = `https://quickchart.io/qr?text=${encodeURIComponent(targetUrl)}&size=250`;
 
         const formatDate = (dateStr) => {
@@ -146,19 +148,37 @@ document.addEventListener('DOMContentLoaded', function () {
             <p class="mb-1"><strong>${name}</strong></p>
             <p class="small text-muted mb-2">${color} - Size ${size}</p>
             <img src="${qrImageUrl}" style="width: 250px; height: 250px;" class="border p-2 shadow-sm rounded">
-            <p class="mt-3 mb-0 small text-secondary">MÃ TRUY XUẤT NHẬP KHO</p>
+            <p class="mt-3 mb-0 small ${isExport ? 'text-danger fw-bold' : 'text-secondary'}">${isExport ? 'MÃ TRUY XUẤT XUẤT KHO' : 'MÃ TRUY XUẤT NHẬP KHO'}</p>
             <p class="fw-bold text-dark mb-1">SKU: ${sku}</p>
             <hr class="my-2">
-            <div class="text-start small p-2  rounded text-dark" style="font-size: 0.8rem; line-height: 1.4;">
-                <div><strong>Ngày nhập:</strong> ${formatDate(importDate)}</div>
-                <div><strong>NV nhập:</strong> [#${staffId || ''}] ${staffName || 'Chưa rõ'}</div>
+            <div class="text-start small p-2 rounded text-dark" style="font-size: 0.8rem; line-height: 1.4;">
+                <div><strong>${isExport ? 'Ngày xuất:' : 'Ngày nhập:'}</strong> ${formatDate(importDate)}</div>
+                <div><strong>${isExport ? 'NV xuất:' : 'NV nhập:'}</strong> [#${staffId || ''}] ${staffName || 'Chưa rõ'}</div>
             </div>
         </div>
     `;
 
-        document.getElementById('qrContentArea').innerHTML = html;
-        const modal = new bootstrap.Modal(document.getElementById('simpleQRModal'));
-        modal.show();
+        // Xóa alert QR cũ nếu đang mở
+        const oldAlert = document.getElementById('qrInlineAlertBox');
+        if (oldAlert) oldAlert.remove();
+
+        const alertBox = document.createElement('div');
+        alertBox.id = 'qrInlineAlertBox';
+        alertBox.setAttribute('role', 'alert');
+        alertBox.className = 'alert alert-light border border-dark shadow-lg p-3';
+        alertBox.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 9999; width: 320px; max-width: 92vw; background: #fff;';
+        alertBox.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold small text-dark"><i class="fas fa-qrcode me-1"></i>MÃ QR SẢN PHẨM</span>
+                <button type="button" class="btn-close btn-sm" onclick="document.getElementById('qrInlineAlertBox').remove()" aria-label="Close"></button>
+            </div>
+            <div id="qrContentArea">${html}</div>
+            <div class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-dark btn-sm w-100 fw-bold" onclick="startPrint()">IN MÃ QR</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('qrInlineAlertBox').remove()">Đóng</button>
+            </div>
+        `;
+        document.body.appendChild(alertBox);
     };
 
     window.showAllVariantLocations = function (encodedData) {

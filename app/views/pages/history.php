@@ -9,36 +9,25 @@
         <h2 class="m-0 fw-bold text-dark">LỊCH SỬ GIAO DỊCH KHO</h2>
     </div>
 
-    <!-- Form lọc chia đều hai bên col-6 -->
-    <form method="GET" action="index.php" class="glass-filter-form p-3 rounded mb-4">
-        <input type="hidden" name="page" value="history">
-        <div class="row align-items-center g-3">
-            <!-- Cột trái (col-6): Tìm kiếm -->
-            <div class="col-5">
-                <div class="d-flex align-items-center">
-                    <label class="text-dark fw-bold me-2 mb-0 d-none d-lg-block" style="white-space: nowrap;">
-                        <i class="fas fa-search me-1"></i>Tìm kiếm:
-                    </label>
-                    <input type="text" name="search" class="glass-input form-control form-control-sm w-100" placeholder="Mã phiếu hoặc mã nhân viên..." value="<?= htmlspecialchars($_GET['search'] ?? '') ?>">
-                </div>
-            </div>
-
-            <!-- Cột phải (col-6): Lọc ngày & Nút hành động dồn về bên phải -->
-            <div class="col-7">
-                <div class="d-flex align-items-center justify-content-end gap-2 flex-wrap">
-                    <label class="text-dark fw-bold mb-0 d-none d-lg-block" style="white-space: nowrap;">
-                        <i class="fas fa-calendar-alt me-1"></i>Thời gian:
-                    </label>
-                    <input type="date" name="from_date" class="glass-input form-control form-control-sm" style="width: auto;" value="<?= $_GET['from_date'] ?? '' ?>">
-                    <span class="fw-bold text-dark small">đến</span>
-                    <input type="date" name="to_date" class="glass-input form-control form-control-sm" style="width: auto;" value="<?= $_GET['to_date'] ?? '' ?>">
-
-                    <button type="submit" class="btn btn-action-glass px-3 btn-sm ms-2">Lọc</button>
-                    <a href="index.php?page=history" class="btn btn-cancel-glass border btn-sm">Đặt lại</a>
-                </div>
-            </div>
-        </div>
-    </form>
+    <!-- Bộ lọc thiết kế đồng bộ với Lịch sử công việc nhân viên & Báo cáo -->
+    <?php
+    $from_date = $from_date ?? date('Y-m-01');
+    $to_date   = $to_date ?? date('Y-m-d');
+    ?>
+    <div class="mb-4">
+        <form method="GET" action="index.php" class="d-inline-flex gap-2 align-items-center bg-white p-2 shadow-sm rounded border flex-wrap">
+            <input type="hidden" name="page" value="history">
+            <input type="text" name="search" class="form-control form-control-sm" style="width: 240px;" placeholder="Mã phiếu hoặc mã nhân viên..." value="<?= htmlspecialchars($_GET['search'] ?? '') ?>">
+            <input type="date" name="from_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($from_date) ?>" title="Từ ngày">
+            <input type="date" name="to_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($to_date) ?>" title="Đến ngày">
+            <button type="submit" class="btn btn-outline-dark btn-sm px-3">Lọc</button>
+        </form>
+    </div>
+    <script>
+        if (window.location.search.includes('from_date=') || window.location.search.includes('to_date=') || window.location.search.includes('search=')) {
+            window.history.replaceState(null, '', window.location.pathname + '?page=history');
+        }
+    </script>
 
 
     <!-- KHU VỰC BẢNG (IMPORT / EXPORT) -->

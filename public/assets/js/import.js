@@ -1079,23 +1079,7 @@ async function saveTempImport(e) {
         const data = await res.json();
 
         if (data.status === 'success') {
-
-            //ĐOẠN NÀY ĐỂ HIỆN QR
-            if (data.qr_code) {
-                const qrImage = `https://quickchart.io/qr?text=${encodeURIComponent(data.qr_code)}&size=200&ecLevel=H`;
-
-                const qrModalHtml = `
-                    <div id="temp_qr_overlay" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; display:flex; justify-content:center; align-items:center;">
-                        <div class="bg-white p-4 rounded text-center shadow-lg" style="width:300px;">
-                            <h5 class="fw-bold text-success mb-3"><i class="fas fa-check-circle"></i> ĐÃ LƯU BIẾN THỂ</h5>
-                            <img src="${qrImage}" class="img-fluid border p-2 rounded mb-3">
-                            <p class="small text-muted mb-3">Quét mã để dán lên lô hàng</p>
-                            <button class="btn btn-dark w-100 fw-bold" onclick="document.getElementById('temp_qr_overlay').remove()">TIẾP TỤC QUÉT</button>
-                        </div>
-                    </div>
-                `;
-                document.body.insertAdjacentHTML('beforeend', qrModalHtml);
-            }
+            alert('Đã lưu biến thể thành công!');
             loadImportTicketItems();
 
             if (window.currentMatchedItems && activeScannedIndex !== -1) {
@@ -1780,21 +1764,6 @@ async function saveTempImportManual(e) {
         const data = await res.json();
 
         if (data.status === 'success') {
-            if (data.qr_code) {
-                const qrImage = `https://quickchart.io/qr?text=${encodeURIComponent(data.qr_code)}&size=200&ecLevel=H`;
-                const qrModalHtml = `
-                    <div id="temp_qr_overlay" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; display:flex; justify-content:center; align-items:center;">
-                        <div class="bg-white p-4 rounded text-center shadow-lg" style="width:300px;">
-                            <h5 class="fw-bold text-success mb-3"><i class="fas fa-check-circle"></i> ĐÃ LƯU BIẾN THỂ</h5>
-                            <img src="${qrImage}" class="img-fluid border p-2 rounded mb-3">
-                            <p class="small text-muted mb-3">Quét mã để dán lên lô hàng</p>
-                            <button class="btn btn-dark w-100 fw-bold" onclick="document.getElementById('temp_qr_overlay').remove()">TIẾP TỤC</button>
-                        </div>
-                    </div>
-                `;
-                document.body.insertAdjacentHTML('beforeend', qrModalHtml);
-            }
-
             // Tải lại danh sách biến thể phiếu
             loadImportTicketItems();
 

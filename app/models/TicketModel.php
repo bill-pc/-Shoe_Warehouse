@@ -399,15 +399,17 @@ class TicketModel
             $resOthers = pg_query_params($this->conn, $sqlOthers, [$ticket_id, $item['product_id'], $item['variant_id']]);
             $item['other_variants'] = $resOthers ? (pg_fetch_all($resOthers) ?: []) : [];
 
-            // Chuẩn hóa danh sách vị trí kệ:
-            // 1) Từ putaway_locations (phiếu nhập đang xử lý) hoặc note JSON (phiếu xuất)
-            // 2) Từ shelves.layout theo ticket_id (phiếu nhập đã hoàn tất)
+            // Chuẩn hóa danh sách vị trí kệ cố định tại thời điểm lưu phiếu:
+            // 1) Ưu tiên putaway_locations (đang xử lý) hoặc snapshot JSON trong ticket_details.note (đã hoàn tất - không đổi khi kho xuất/nhập sau này)
+            // 2) Dự phòng quét shelves.layout theo ticket_id cho các phiếu nhập cũ chưa có snapshot
             $formattedLocs = [];
             $rawJson = !empty($item['putaway_locations']) ? $item['putaway_locations'] : ($item['note'] ?? '');
-            if (is_string($rawJson) && strlen(trim($rawJson)) > 0 && trim($rawJson)[0] === '[') {
-                $decoded = json_decode($rawJson, true);
+            $trimmedRaw = is_string($rawJson) ? trim($rawJson) : '';
+            if ($trimmedRaw !== '' && ($trimmedRaw[0] === '[' || $trimmedRaw[0] === '{')) {
+                $decoded = json_decode($trimmedRaw, true);
                 if (is_array($decoded)) {
-                    foreach ($decoded as $loc) {
+                    $locArray = isset($decoded['locations']) && is_array($decoded['locations']) ? $decoded['locations'] : $decoded;
+                    foreach ($locArray as $loc) {
                         if (!is_array($loc)) continue;
                         $sName = $loc['shelf_name'] ?? ($shelfNameMap[(string)($loc['shelf_id'] ?? '')] ?? ('Kệ #' . ($loc['shelf_id'] ?? '?')));
                         $slotPart = $loc['slot_code'] ?? ((isset($loc['tier'], $loc['slot'])) ? "{$loc['tier']}-{$loc['slot']}" : '');

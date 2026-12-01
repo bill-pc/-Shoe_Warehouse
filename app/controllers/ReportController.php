@@ -778,8 +778,13 @@ class ReportController
             $sheet5->addChart($chart3);
         }
 
+        $nextChartTopRow = 20;
+
         if (count($variantFlowData) > 0) {
             $vfCount = count($variantFlowData);
+            $vfHeight = max(18, $vfCount * 2 + 6);
+            $vfBottomRow = $nextChartTopRow + $vfHeight;
+
             $catVf = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\${$vfStartData}:\$B\${$vfEndRow}", null, $vfCount)];
             $lblVf = [
                 new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\${$vfHeaderRow}", null, 1),
@@ -792,14 +797,20 @@ class ReportController
             $series2 = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valVf) - 1), $lblVf, $catVf, $valVf);
             $series2->setPlotDirection(DataSeries::DIRECTION_BAR);
             $chart2 = new Chart('chart_top_variants', new Title('2. Sản Phẩm Giao Dịch Nhiều Nhất'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series2]), true, DataSeries::EMPTY_AS_GAP);
-            $chart2->setTopLeftPosition('H20');
-            $chart2->setBottomRightPosition('W37');
+            $chart2->setTopLeftPosition("H{$nextChartTopRow}");
+            $chart2->setBottomRightPosition("W{$vfBottomRow}");
             $sheet5->addChart($chart2);
+
+            $nextChartTopRow = $vfBottomRow + 2;
         }
 
         if (count($weekCompare) > 0) {
             $wStartData = $weekStartHeader + 1;
             $wCount = count($weekCompare);
+            // Tự động giãn chiều cao theo số lượng biến thể + hiển thị thanh ngang full-width để tên sản phẩm không bị chồng lên nhau
+            $wHeight = max(18, $wCount * 3 + 6);
+            $wBottomRow = $nextChartTopRow + $wHeight;
+
             $catW = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\${$wStartData}:\$B\${$weekEndRow}", null, $wCount)];
             $lblW = [
                 new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\${$weekStartHeader}", null, 1),
@@ -814,16 +825,21 @@ class ReportController
                 new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$F\${$wStartData}:\$F\${$weekEndRow}", null, $wCount),
             ];
             $series4a = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valW) - 1), $lblW, $catW, $valW);
-            $series4a->setPlotDirection(DataSeries::DIRECTION_COL);
+            $series4a->setPlotDirection(DataSeries::DIRECTION_BAR);
             $chart4a = new Chart('chart_week_compare', new Title('4a. So Sánh Xuất Nhập: Tuần Này vs Tuần Trước'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series4a]), true, DataSeries::EMPTY_AS_GAP);
-            $chart4a->setTopLeftPosition('H39');
-            $chart4a->setBottomRightPosition('O55');
+            $chart4a->setTopLeftPosition("H{$nextChartTopRow}");
+            $chart4a->setBottomRightPosition("W{$wBottomRow}");
             $sheet5->addChart($chart4a);
+
+            $nextChartTopRow = $wBottomRow + 2;
         }
 
         if (count($monthCompare) > 0) {
             $mStartData = $monthStartHeader + 1;
             $mCount = count($monthCompare);
+            $mHeight = max(18, $mCount * 3 + 6);
+            $mBottomRow = $nextChartTopRow + $mHeight;
+
             $catM = [new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$B\${$mStartData}:\$B\${$monthEndRow}", null, $mCount)];
             $lblM = [
                 new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_STRING, "'Biểu đồ thống kê'!\$C\${$monthStartHeader}", null, 1),
@@ -838,10 +854,10 @@ class ReportController
                 new DataSeriesValues(DataSeriesValues::DATASERIES_TYPE_NUMBER, "'Biểu đồ thống kê'!\$F\${$mStartData}:\$F\${$monthEndRow}", null, $mCount),
             ];
             $series4b = new DataSeries(DataSeries::TYPE_BARCHART, DataSeries::GROUPING_CLUSTERED, range(0, count($valM) - 1), $lblM, $catM, $valM);
-            $series4b->setPlotDirection(DataSeries::DIRECTION_COL);
+            $series4b->setPlotDirection(DataSeries::DIRECTION_BAR);
             $chart4b = new Chart('chart_month_compare', new Title('4b. So Sánh Xuất Nhập: Tháng Này vs Tháng Trước'), new Legend(Legend::POSITION_BOTTOM, null, false), new PlotArea(null, [$series4b]), true, DataSeries::EMPTY_AS_GAP);
-            $chart4b->setTopLeftPosition('P39');
-            $chart4b->setBottomRightPosition('W55');
+            $chart4b->setTopLeftPosition("H{$nextChartTopRow}");
+            $chart4b->setBottomRightPosition("W{$mBottomRow}");
             $sheet5->addChart($chart4b);
         }
 

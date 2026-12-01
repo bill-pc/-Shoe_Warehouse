@@ -211,4 +211,9 @@ $tickets = $tickets ?? [];
 </div>
 
 
+<script>
+    if (window.location.search.includes('start_date=') || window.location.search.includes('end_date=') || window.location.search.includes('filter_type=') || window.location.search.includes('filter_status=')) {
+        window.history.replaceState(null, '', window.location.pathname + '?page=staff_ticket_history');
+    }
+</script>
 <script src="assets/js/staff_history.js?v=<?= filemtime(__DIR__ . '/../../../public/assets/js/staff_history.js') ?>"></script>
