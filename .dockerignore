@@ -8,11 +8,9 @@
 Thumbs.db
 .DS_Store
 
-# Biến môi trường & file cấu hình nhạy cảm (không đưa vào Docker image)
+# Biến môi trường nhạy cảm (không đưa vào Docker image)
 .env
 .env.*
-config/pusherconfig.php
-config/QRconfig.php
 
 # Thư viện cài lại qua Composer trong bước build
 vendor/
