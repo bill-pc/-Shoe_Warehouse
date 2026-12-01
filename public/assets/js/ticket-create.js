@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 document.getElementById('view_ticket_code').textContent = ticketCode;
                 const tbody = document.getElementById('detailModalBody');
-                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>';
 
                 fetch(`index.php?page=tickets&action=get_ticket_details&ticket_id=${ticketId}`)
                     .then(res => res.json())
@@ -313,12 +313,12 @@ document.addEventListener('DOMContentLoaded', function () {
                         tbody.innerHTML = '';
 
                         if (data.status === 'error') {
-                            tbody.innerHTML = `<tr><td colspan="9" class="text-danger fw-bold">${data.message}</td></tr>`;
+                            tbody.innerHTML = `<tr><td colspan="10" class="text-danger fw-bold">${data.message}</td></tr>`;
                             return;
                         }
 
                         if (data.length === 0) {
-                            tbody.innerHTML = '<tr><td colspan="5" class="text-muted fst-italic">Phiếu này không có sản phẩm nào!</td></tr>';
+                            tbody.innerHTML = '<tr><td colspan="10" class="text-muted fst-italic">Phiếu này không có sản phẩm nào!</td></tr>';
                             return;
                         }
 
@@ -329,7 +329,63 @@ document.addEventListener('DOMContentLoaded', function () {
                             let diffNum = actual - expected;
 
                             let diffHtml = '';
-                            let noteHtml = item.note ? `<span class="small text-muted">${item.note}</span>` : `<span class="text-black-50">-</span>`;
+                            let locationList = [];
+                            let cleanNote = '';
+
+                            if (Array.isArray(item.formatted_locations) && item.formatted_locations.length > 0) {
+                                locationList = item.formatted_locations;
+                            }
+
+                            if (item.note) {
+                                const trimmedNote = String(item.note).trim();
+                                if (trimmedNote.startsWith('[') || trimmedNote.startsWith('{')) {
+                                    try {
+                                        const parsed = JSON.parse(trimmedNote);
+                                        if (Array.isArray(parsed)) {
+                                            if (locationList.length === 0 && parsed.length > 0) {
+                                                locationList = parsed.map(l => {
+                                                    const sName = l.shelf_name || `Kệ #${l.shelf_id || '?'}`;
+                                                    const slotPart = l.slot_code || (l.tier && l.slot ? `${l.tier}-${l.slot}` : '');
+                                                    const qtyPart = l.qty ? ` (${l.qty} đôi)` : '';
+                                                    return `${sName}_${slotPart}${qtyPart}`;
+                                                });
+                                            }
+                                        } else if (parsed && typeof parsed === 'object') {
+                                            if (parsed.note) {
+                                                cleanNote = String(parsed.note).trim();
+                                            }
+                                            if (locationList.length === 0 && Array.isArray(parsed.locations) && parsed.locations.length > 0) {
+                                                locationList = parsed.locations.map(l => {
+                                                    const sName = l.shelf_name || `Kệ #${l.shelf_id || '?'}`;
+                                                    const slotPart = l.slot_code || (l.tier && l.slot ? `${l.tier}-${l.slot}` : '');
+                                                    const qtyPart = l.qty ? ` (${l.qty} đôi)` : '';
+                                                    return `${sName}_${slotPart}${qtyPart}`;
+                                                });
+                                            }
+                                        }
+                                    } catch (e) {
+                                        cleanNote = trimmedNote;
+                                    }
+                                } else {
+                                    cleanNote = trimmedNote;
+                                }
+                            }
+
+                            let locationHtml = `<span class="text-black-50">-</span>`;
+                            if (locationList.length > 0) {
+                                const visibleLocs = locationList.slice(0, 3);
+                                locationHtml = visibleLocs
+                                    .map(loc => `<div class="small fw-semibold mb-1"><i class="fas fa-map-marker-alt text-danger me-1"></i>${loc}</div>`)
+                                    .join('');
+
+                                if (locationList.length > 3) {
+                                    const titleText = `${item.product_name} (${item.color} - Size ${item.size})`;
+                                    const allLocsEncoded = encodeURIComponent(JSON.stringify({ title: titleText, locations: locationList }));
+                                    locationHtml += `<button type="button" class="btn btn-link btn-sm p-0 text-primary fw-bold text-decoration-none" onclick="showAllVariantLocations('${allLocsEncoded}')">Xem thêm (+${locationList.length - 3})</button>`;
+                                }
+                            }
+
+                            let noteHtml = cleanNote ? `<span class="small text-muted">${cleanNote}</span>` : `<span class="text-black-50">-</span>`;
 
                             if (diffNum !== 0) {
                                 let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
@@ -357,7 +413,12 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <td><span class="fw-bold fs-5">${expected}</span></td>
                                     <td><span class="fw-bold fs-5 ${diffNum !== 0 ? 'text-danger' : 'text-success'}">${actual}</span></td>
                                     <td>${diffHtml}</td>
-                                    <td >
+                                    <td>
+                                        <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
+                                            ${locationHtml}
+                                        </div>
+                                    </td>
+                                    <td>
                                         <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
                                             ${noteHtml}
                                         </div>
@@ -376,7 +437,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         });
                     })
                     .catch(err => {
-                        tbody.innerHTML = '<tr><td colspan="5" class="text-danger fw-bold">Lỗi kết nối máy chủ! Không thể tải dữ liệu.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="10" class="text-danger fw-bold">Lỗi kết nối máy chủ! Không thể tải dữ liệu.</td></tr>';
                         console.error(err);
                     });
             });
@@ -518,6 +579,36 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
         `;
         document.body.appendChild(alertBox);
+    };
+
+    window.showAllVariantLocations = function (encodedData) {
+        try {
+            const payload = JSON.parse(decodeURIComponent(encodedData));
+            const locs = payload.locations || [];
+            const titleEl = document.getElementById('allLocationsModalTitle');
+            const bodyEl = document.getElementById('allLocationsModalBody');
+            const countEl = document.getElementById('allLocationsModalCount');
+            const modalEl = document.getElementById('allLocationsModal');
+
+            if (titleEl) titleEl.innerText = payload.title || 'Tất cả vị trí lưu kho';
+            if (countEl) countEl.innerText = `Tổng cộng: ${locs.length} vị trí`;
+            if (bodyEl) {
+                bodyEl.innerHTML = locs.map((loc, idx) => `
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                        <span class="fw-semibold text-dark">
+                            <i class="fas fa-map-marker-alt text-danger me-2"></i>${loc}
+                        </span>
+                        <span class="text-muted small">#${idx + 1}</span>
+                    </div>
+                `).join('');
+            }
+            if (modalEl) {
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+            }
+        } catch (e) {
+            alert('Không thể hiển thị danh sách vị trí.');
+        }
     };
 
     window.startPrint = function () {

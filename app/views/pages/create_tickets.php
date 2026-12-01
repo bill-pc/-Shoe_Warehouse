@@ -413,15 +413,16 @@ foreach ($suggestions as $s) {
                     <table class="align-middle mb-0 text-center w-100 custom-table">
                         <thead class="table-dark">
                             <tr>
-                                <th style="width: 10%">Hình ảnh</th>
-                                <th style="width: 10%">Hãng</th>
-                                <th style="width: 20%">Tên sản phẩm</th>
-                                <th style="width: 12%">Phân loại</th>
-                                <th style="width: 8%">Cần nhập</th>
-                                <th style="width: 8%">Thực tế</th>
-                                <th style="width: 10%">Chênh lệch</th>
-                                <th style="width: 14%">Ghi chú</th>
-                                <th style="width: 8%" class="text-center pe-4">Mã QR</th>
+                                <th style="width: 9%">Hình ảnh</th>
+                                <th style="width: 9%">Hãng</th>
+                                <th style="width: 18%">Tên sản phẩm</th>
+                                <th style="width: 11%">Phân loại</th>
+                                <th style="width: 7%">Cần nhập</th>
+                                <th style="width: 7%">Thực tế</th>
+                                <th style="width: 8%">Chênh lệch</th>
+                                <th style="width: 13%">Vị trí</th>
+                                <th style="width: 11%">Ghi chú</th>
+                                <th style="width: 7%" class="text-center pe-4">Mã QR</th>
                             </tr>
                         </thead>
 
@@ -433,6 +434,25 @@ foreach ($suggestions as $s) {
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+            </div>
+            <!-- Modal Xem Tất Cả Vị Trí Lưu Kho (allLocationsModal) -->
+            <div class="modal fade" id="allLocationsModal" tabindex="-1" data-bs-backdrop="false" style="background: rgba(0,0,0,0.45); z-index: 1065;">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content shadow-lg border-0">
+                        <div class="modal-header bg-dark text-white py-2">
+                            <h6 class="modal-title fw-bold mb-0">
+                                <i class="fas fa-map-marker-alt text-danger me-2"></i>
+                                <span id="allLocationsModalTitle">Tất cả vị trí lưu kho</span>
+                            </h6>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body" id="allLocationsModalBody" style="max-height: 60vh; overflow-y: auto;"></div>
+                        <div class="modal-footer py-2">
+                            <span class="me-auto small text-muted fw-bold" id="allLocationsModalCount"></span>
+                            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                        </div>
+                    </div>
+                </div>
             </div>
             <!-- Modal In Mã QR (simpleQRModal) -->
             <div class="modal fade" id="simpleQRModal" tabindex="-1" data-bs-backdrop="false" style="background: none; z-index: 1060;">
