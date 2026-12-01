@@ -340,13 +340,17 @@ $allCategories = $cModel->getAll();
                                         <input type="text" id="autofill_ticket_code" class="form-control form-control-sm bg-dark text-info fw-bold" readonly>
                                     </div>
                                     <div class="mb-2">
+                                        <label class="small text-white-50 fw-bold">MÃ SẢN PHẨM (SKU)</label>
+                                        <input type="text" id="autofill_sku" class="form-control form-control-sm bg-dark text-warning fw-bold" readonly>
+                                    </div>
+                                    <div class="mb-2">
                                         <label class="small text-white-50 fw-bold">HÃNG SẢN XUẤT</label>
                                         <input type="text" id="autofill_brand" class="form-control form-control-sm bg-dark text-white" readonly>
                                     </div>
-                                </div>
-                                <div class="col-12">
-                                    <label class="small text-white-50 fw-bold">TÊN SẢN PHẨM</label>
-                                    <input type="text" id="autofill_name" class="form-control form-control-sm bg-dark text-white fw-bold" readonly>
+                                    <div class="mb-2">
+                                        <label class="small text-white-50 fw-bold">TÊN SẢN PHẨM</label>
+                                        <input type="text" id="autofill_name" class="form-control form-control-sm bg-dark text-white fw-bold" readonly>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="small text-white-50 fw-bold">MÀU SẮC</label>

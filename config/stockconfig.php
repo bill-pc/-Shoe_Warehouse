@@ -9,8 +9,8 @@ if (!function_exists('getSmartStockConfig')) {
     {
         return [
             'export_window_days'  => 30,  // Cửa sổ lịch sử xuất kho (30 ngày gần nhất)
-            'min_stock_ratio'     => 0.20, // Ngưỡng cảnh báo sắp hết hàng = 20% tổng xuất 30 ngày
-            'target_stock_ratio'  => 0.70, // Ngưỡng tồn kho mục tiêu = 70% tổng xuất 30 ngày
+            'min_stock_ratio'     => 0.50, // Ngưỡng cảnh báo sắp hết hàng = 20% tổng xuất 30 ngày
+            'target_stock_ratio'  => 1.5, // Ngưỡng tồn kho mục tiêu = 70% tổng xuất 30 ngày
         ];
     }
 }

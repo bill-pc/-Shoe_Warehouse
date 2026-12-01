@@ -1,5 +1,6 @@
 <?php
 // Khởi tạo giá trị mặc định để tránh lỗi Undefined variable khi mới vào trang
+$filter_type = $filter_type ?? '';
 $filter_status = $filter_status ?? '';
 $start_date = $start_date ?? '';
 $end_date = $end_date ?? '';
@@ -7,46 +8,34 @@ $tickets = $tickets ?? [];
 ?>
 <?php include __DIR__ . '/../layouts/topbar.php'; ?>
 <div class="container-fluid p-0">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="page-title fw-bold text-dark mb-0">Lịch sử công việc của tôi</h1>
-            <p class="text-muted small mb-0 mt-1">Quản lý và tra cứu các phiếu kho bạn đã và đang xử lý.</p>
-        </div>
+    <div class="mb-3">
+        <h1 class="page-title fw-bold text-dark mb-0">Lịch sử công việc của tôi</h1>
+        <p class="text-muted small mb-0 mt-1">Quản lý và tra cứu các phiếu kho bạn đã và đang xử lý.</p>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body p-3">
-            <form method="GET" action="index.php" class="row g-3 align-items-end">
-                <input type="hidden" name="page" value="staff_ticket_history">
+    <div class="mb-4">
+        <form method="GET" action="index.php" class="d-inline-flex gap-2 align-items-center bg-white p-2 shadow-sm rounded border flex-wrap">
+            <input type="hidden" name="page" value="staff_ticket_history">
 
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Trạng thái phiếu</label>
-                    <select name="filter_status" class="form-select form-select-sm fw-bold">
-                        <option value="">Tất cả trạng thái</option>
-                        <option value="PENDING" <?= $filter_status === 'PENDING' ? 'selected' : '' ?>>Mới giao (Chờ xử lý)</option>
-                        <option value="PROCESSING" <?= $filter_status === 'PROCESSING' ? 'selected' : '' ?>>Đang thực hiện</option>
-                        <option value="PAUSED" <?= $filter_status === 'PAUSED' ? 'selected' : '' ?>>Tạm dừng</option>
-                        <option value="COMPLETED" <?= $filter_status === 'COMPLETED' ? 'selected' : '' ?>>Đã hoàn tất</option>
-                    </select>
-                </div>
+            <select name="filter_type" class="form-select form-select-sm" style="width: auto;">
+                <option value="">Tất cả loại phiếu</option>
+                <option value="IMPORT" <?= $filter_type === 'IMPORT' ? 'selected' : '' ?>>Phiếu nhập</option>
+                <option value="EXPORT" <?= $filter_type === 'EXPORT' ? 'selected' : '' ?>>Phiếu xuất</option>
+            </select>
 
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Từ ngày</label>
-                    <input type="date" name="start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($start_date) ?>">
-                </div>
+            <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
+                <option value="">Tất cả trạng thái</option>
+                <option value="PENDING" <?= $filter_status === 'PENDING' ? 'selected' : '' ?>>Chờ xử lý</option>
+                <option value="PROCESSING" <?= $filter_status === 'PROCESSING' ? 'selected' : '' ?>>Đang thực hiện</option>
+                <option value="PAUSED" <?= $filter_status === 'PAUSED' ? 'selected' : '' ?>>Tạm dừng</option>
+                <option value="COMPLETED" <?= $filter_status === 'COMPLETED' ? 'selected' : '' ?>>Đã hoàn tất</option>
+            </select>
 
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Đến ngày</label>
-                    <input type="date" name="end_date" class="form-control form-control-sm" value="<?= htmlspecialchars($end_date) ?>">
-                </div>
+            <input type="date" name="start_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($start_date) ?>" title="Từ ngày">
+            <input type="date" name="end_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($end_date) ?>" title="Đến ngày">
 
-                <div class="col-md-3">
-                    <button type="submit" class="btn btn-dark btn-sm w-100 fw-bold rounded-1">
-                        <i class="fas fa-search me-1"></i> Lọc dữ liệu
-                    </button>
-                </div>
-            </form>
-        </div>
+            <button type="submit" class="btn btn-outline-dark btn-sm px-3">Lọc</button>
+        </form>
     </div>
 
     <div class="card border-0 shadow-sm rounded-3">
@@ -143,7 +132,7 @@ $tickets = $tickets ?? [];
                                 <th style="width: 8%">Yêu cầu</th>
                                 <th style="width: 8%">Thực tế</th>
                                 <th style="width: 10%">Chênh lệch</th>
-                                <th style="width: 14%">Ghi chú</th>
+                                <th style="width: 14%">Vị trí</th>
                                 <th style="width: 8%" class="text-center pe-4">Mã QR</th>
                             </tr>
                         </thead>
@@ -162,6 +151,26 @@ $tickets = $tickets ?? [];
             </div>
         </div>
     </div>
+    <!-- Modal Xem Tất Cả Vị Trí Lưu Kho (allLocationsModal) -->
+    <div class="modal fade" id="allLocationsModal" tabindex="-1" data-bs-backdrop="false" style="background: rgba(0,0,0,0.45); z-index: 1065;">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header bg-dark text-white py-2">
+                    <h6 class="modal-title fw-bold mb-0">
+                        <i class="fas fa-map-marker-alt text-danger me-2"></i>
+                        <span id="allLocationsModalTitle">Tất cả vị trí lưu kho</span>
+                    </h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="allLocationsModalBody" style="max-height: 60vh; overflow-y: auto;"></div>
+                <div class="modal-footer py-2">
+                    <span class="me-auto small text-muted fw-bold" id="allLocationsModalCount"></span>
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal In Mã QR (simpleQRModal) -->
     <div class="modal fade" id="simpleQRModal" tabindex="-1" data-bs-backdrop="false" style="background: none; z-index: 1060;">
         <div class="modal-dialog modal-sm modal-dialog-centered" style="box-shadow: 0 10px 50px rgba(0,0,0,0.2);">
@@ -202,4 +211,4 @@ $tickets = $tickets ?? [];
 </div>
 
 
-<script src="assets/js/staff_history.js"></script>
+<script src="assets/js/staff_history.js?v=<?= filemtime(__DIR__ . '/../../../public/assets/js/staff_history.js') ?>"></script>

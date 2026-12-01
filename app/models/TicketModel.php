@@ -363,6 +363,34 @@ class TicketModel
         $result = pg_query_params($this->conn, $sql, [$ticket_id]);
         $items = $result ? (pg_fetch_all($result) ?: []) : [];
 
+        // Map shelf_id -> shelf_name và quét vị trí lưu kho theo ticket_id trong shelves.layout (cho phiếu nhập đã hoàn tất)
+        $shelfNameMap = [];
+        $shelfLocsByVariant = [];
+        $resShelves = pg_query($this->conn, "SELECT shelf_id, shelf_name, layout FROM shelves");
+        if ($resShelves) {
+            while ($sRow = pg_fetch_assoc($resShelves)) {
+                $sName = $sRow['shelf_name'];
+                $shelfNameMap[(string)$sRow['shelf_id']] = $sName;
+
+                $layout = json_decode($sRow['layout'], true);
+                if (!is_array($layout)) continue;
+                foreach ($layout as $tier => $slots) {
+                    if (!is_array($slots)) continue;
+                    foreach ($slots as $slotKey => $slotItems) {
+                        if (!is_array($slotItems)) continue;
+                        foreach ($slotItems as $sItem) {
+                            if (is_array($sItem) && isset($sItem['ticket_id']) && (int)$sItem['ticket_id'] === (int)$ticket_id) {
+                                $vidKey = (string)($sItem['variant_id'] ?? '');
+                                if ($vidKey === '') continue;
+                                $locKey = "Kệ {$sName}_{$tier}-{$slotKey}";
+                                $shelfLocsByVariant[$vidKey][$locKey] = ($shelfLocsByVariant[$vidKey][$locKey] ?? 0) + 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         foreach ($items as &$item) {
             $sqlOthers = "SELECT pv.size, pv.color, td.quantity 
                           FROM ticket_details td 
@@ -370,6 +398,37 @@ class TicketModel
                           WHERE td.ticket_id = $1 AND pv.product_id = $2 AND pv.variant_id != $3";
             $resOthers = pg_query_params($this->conn, $sqlOthers, [$ticket_id, $item['product_id'], $item['variant_id']]);
             $item['other_variants'] = $resOthers ? (pg_fetch_all($resOthers) ?: []) : [];
+
+            // Chuẩn hóa danh sách vị trí kệ:
+            // 1) Từ putaway_locations (phiếu nhập đang xử lý) hoặc note JSON (phiếu xuất)
+            // 2) Từ shelves.layout theo ticket_id (phiếu nhập đã hoàn tất)
+            $formattedLocs = [];
+            $rawJson = !empty($item['putaway_locations']) ? $item['putaway_locations'] : ($item['note'] ?? '');
+            if (is_string($rawJson) && strlen(trim($rawJson)) > 0 && trim($rawJson)[0] === '[') {
+                $decoded = json_decode($rawJson, true);
+                if (is_array($decoded)) {
+                    foreach ($decoded as $loc) {
+                        if (!is_array($loc)) continue;
+                        $sName = $loc['shelf_name'] ?? ($shelfNameMap[(string)($loc['shelf_id'] ?? '')] ?? ('Kệ #' . ($loc['shelf_id'] ?? '?')));
+                        $slotPart = $loc['slot_code'] ?? ((isset($loc['tier'], $loc['slot'])) ? "{$loc['tier']}-{$loc['slot']}" : '');
+                        $qtyPart = isset($loc['qty']) ? " ({$loc['qty']} đôi)" : '';
+                        if ($slotPart !== '') {
+                            $formattedLocs[] = "Kệ {$sName}_{$slotPart}{$qtyPart}";
+                        }
+                    }
+                }
+            }
+
+            if (empty($formattedLocs)) {
+                $vidKey = (string)$item['variant_id'];
+                if (!empty($shelfLocsByVariant[$vidKey])) {
+                    foreach ($shelfLocsByVariant[$vidKey] as $locLabel => $qtyCount) {
+                        $formattedLocs[] = "{$locLabel} ({$qtyCount} đôi)";
+                    }
+                }
+            }
+
+            $item['formatted_locations'] = $formattedLocs;
         }
 
         return $items;
@@ -412,12 +471,16 @@ class TicketModel
      * Chức năng: Lấy lịch sử tất cả các phiếu của riêng một nhân viên.
      * Tác dụng: Hiển thị bảng tổng kết công việc cho nhân viên xem với bộ lọc tùy chỉnh.
      */
-    public function getStaffTickets($staff_id, $status = '', $start_date = '', $end_date = '')
+    public function getStaffTickets($staff_id, $status = '', $start_date = '', $end_date = '', $ticket_type = '')
     {
         $sql = "SELECT * FROM tickets WHERE staff_id = $1 AND is_deleted = false";
         $params = [$staff_id];
         $pIdx = 2;
 
+        if (!empty($ticket_type)) {
+            $sql .= " AND ticket_type = $" . $pIdx++;
+            $params[] = strtoupper($ticket_type);
+        }
         if (!empty($status)) {
             $sql .= " AND status = $" . $pIdx++;
             $params[] = $status;

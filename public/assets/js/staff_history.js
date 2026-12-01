@@ -33,7 +33,42 @@ document.addEventListener('DOMContentLoaded', function () {
                 let diffNum = actual - expected;
 
                 let diffHtml = '';
-                let noteHtml = item.note ? `<span class="small text-muted">${item.note}</span>` : `<span class="text-black-50">-</span>`;
+                let locationList = [];
+
+                if (Array.isArray(item.formatted_locations) && item.formatted_locations.length > 0) {
+                    locationList = item.formatted_locations;
+                } else if (item.note) {
+                    const trimmedNote = String(item.note).trim();
+                    if (trimmedNote.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(trimmedNote);
+                            if (Array.isArray(parsed) && parsed.length > 0) {
+                                locationList = parsed.map(l => {
+                                    const sName = l.shelf_name || `Kệ #${l.shelf_id || '?'}`;
+                                    const slotPart = l.slot_code || (l.tier && l.slot ? `${l.tier}-${l.slot}` : '');
+                                    const qtyPart = l.qty ? ` (${l.qty} đôi)` : '';
+                                    return `${sName}_${slotPart}${qtyPart}`;
+                                });
+                            }
+                        } catch (e) { }
+                    }
+                }
+
+                let locationHtml = `<span class="text-black-50">-</span>`;
+                if (locationList.length > 0) {
+                    const visibleLocs = locationList.slice(0, 3);
+                    locationHtml = visibleLocs
+                        .map(loc => `<div class="small fw-semibold mb-1"><i class="fas fa-map-marker-alt text-danger me-1"></i>${loc}</div>`)
+                        .join('');
+
+                    if (locationList.length > 3) {
+                        const titleText = `${item.product_name} (${item.color} - Size ${item.size})`;
+                        const allLocsEncoded = encodeURIComponent(JSON.stringify({ title: titleText, locations: locationList }));
+                        locationHtml += `<button type="button" class="btn btn-link btn-sm p-0 text-primary fw-bold text-decoration-none" onclick="showAllVariantLocations('${allLocsEncoded}')">Xem thêm (+${locationList.length - 3})</button>`;
+                    }
+                } else if (item.note && !String(item.note).trim().startsWith('[')) {
+                    locationHtml = `<span class="small text-muted">${item.note}</span>`;
+                }
 
                 if (diffNum !== 0) {
                     let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
@@ -63,7 +98,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td>${diffHtml}</td>
                         <td>
                             <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
-                                ${noteHtml}
+                                ${locationHtml}
                             </div>
                         </td>
                         <td class="text-center pe-4">
@@ -124,6 +159,36 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('qrContentArea').innerHTML = html;
         const modal = new bootstrap.Modal(document.getElementById('simpleQRModal'));
         modal.show();
+    };
+
+    window.showAllVariantLocations = function (encodedData) {
+        try {
+            const payload = JSON.parse(decodeURIComponent(encodedData));
+            const locs = payload.locations || [];
+            const titleEl = document.getElementById('allLocationsModalTitle');
+            const bodyEl = document.getElementById('allLocationsModalBody');
+            const countEl = document.getElementById('allLocationsModalCount');
+            const modalEl = document.getElementById('allLocationsModal');
+
+            if (titleEl) titleEl.innerText = payload.title || 'Tất cả vị trí lưu kho';
+            if (countEl) countEl.innerText = `Tổng cộng: ${locs.length} vị trí`;
+            if (bodyEl) {
+                bodyEl.innerHTML = locs.map((loc, idx) => `
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                        <span class="fw-semibold text-dark">
+                            <i class="fas fa-map-marker-alt text-danger me-2"></i>${loc}
+                        </span>
+                        <span class="text-muted small">#${idx + 1}</span>
+                    </div>
+                `).join('');
+            }
+            if (modalEl) {
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+            }
+        } catch (e) {
+            alert('Không thể hiển thị danh sách vị trí.');
+        }
     };
 
     window.startPrint = function () {
