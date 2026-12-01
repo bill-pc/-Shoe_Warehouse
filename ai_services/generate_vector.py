@@ -6,9 +6,10 @@ from rembg import remove, new_session
 from sentence_transformers import SentenceTransformer
 from PIL import Image
 
-# Cấu hình biến môi trường: Điều hướng AI tải và lưu Model vào ổ D (Thư mục dự án)
-os.environ['SENTENCE_TRANSFORMERS_HOME'] = 'D:/Application/xampp/htdocs/Shoe_Warehouse/ai_services/models'
-os.environ['HUGGINGFACE_HUB_CACHE'] = 'D:/Application/xampp/htdocs/Shoe_Warehouse/ai_services/models'
+# Cấu hình biến môi trường tương đối theo thư mục dự án (tương thích cả Windows Local và Linux/Render)
+MODEL_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models')
+os.environ['SENTENCE_TRANSFORMERS_HOME'] = MODEL_CACHE_DIR
+os.environ['HUGGINGFACE_HUB_CACHE'] = MODEL_CACHE_DIR
 
 # Chặn các log rác của thư viện để Output in ra PHP hoàn toàn sạch (Chỉ chứa JSON)
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'

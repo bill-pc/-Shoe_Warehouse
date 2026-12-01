@@ -12,9 +12,10 @@ warnings.filterwarnings("ignore")
 logging.getLogger("transformers").setLevel(logging.ERROR)
 logging.getLogger("sentence_transformers").setLevel(logging.ERROR)
 
-# Cấu hình đường dẫn 
-os.environ['SENTENCE_TRANSFORMERS_HOME'] = 'D:/Application/xampp/htdocs/Shoe_Warehouse/ai_services/models'
-os.environ['HUGGINGFACE_HUB_CACHE'] = 'D:/Application/xampp/htdocs/Shoe_Warehouse/ai_services/models'
+# Cấu hình đường dẫn tương đối theo thư mục hiện tại (tương thích cả Windows Local và Linux/Render)
+MODEL_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models')
+os.environ['SENTENCE_TRANSFORMERS_HOME'] = MODEL_CACHE_DIR
+os.environ['HUGGINGFACE_HUB_CACHE'] = MODEL_CACHE_DIR
 
 app = Flask(__name__)
 
@@ -100,4 +101,6 @@ def scan_image():
         return jsonify({"status": "error", "message": str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(host='127.0.0.1', port=5000, debug=False)
+    port = int(os.environ.get('PORT', 5000))
+    host = os.environ.get('FLASK_HOST', '127.0.0.1')
+    app.run(host=host, port=port, debug=False)
