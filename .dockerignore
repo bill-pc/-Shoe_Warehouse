@@ -1,0 +1,33 @@
+# Git & IDE
+.git
+.gitignore
+.vscode
+.idea
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Biến môi trường & file cấu hình nhạy cảm (không đưa vào Docker image)
+.env
+.env.*
+config/pusherconfig.php
+config/QRconfig.php
+
+# Thư viện cài lại qua Composer trong bước build
+vendor/
+
+# Dữ liệu AI dung lượng lớn & cache Python
+ai_services/models/
+ai_services/__pycache__/
+**/__pycache__/
+*.pyc
+.venv/
+
+# File backup CSDL, ảnh test, ảnh tạm và log
+csdl/
+public/img_test/
+public/assets/img_temp/
+*.log
+*.tmp
+README.md

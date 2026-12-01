@@ -1,0 +1,64 @@
+# Sử dụng PHP 8.0 kèm Apache (tương thích chính xác với phiên bản PHP 8.0.30 của project hiện tại)
+FROM php:8.0-apache
+
+# 1. Cài đặt các thư viện hệ thống cần thiết cho PHP extensions và Composer
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    unzip \
+    libpq-dev \
+    libzip-dev \
+    libpng-dev \
+    libjpeg62-turbo-dev \
+    libfreetype6-dev \
+    libwebp-dev \
+    libonig-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install -j$(nproc) \
+        pgsql \
+        pdo_pgsql \
+        gd \
+        zip \
+        mbstring \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Cài đặt Composer từ image chính thức
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# 3. Bật mod_rewrite để hỗ trợ URL rewriting và .htaccess
+RUN a2enmod rewrite
+
+# 4. Cấu hình Apache DocumentRoot trỏ vào thư mục public/ và lắng nghe cổng 10000 cho Render
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
+RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
+    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
+    && sed -i 's/Listen 80/Listen 10000/g' /etc/apache2/ports.conf \
+    && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:10000>/g' /etc/apache2/sites-available/000-default.conf \
+    && printf "\n<Directory /var/www/html/public>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n" >> /etc/apache2/sites-available/000-default.conf
+
+# 5. Thiết lập thư mục làm việc
+WORKDIR /var/www/html
+
+# 6. Copy composer.json và composer.lock trước để tận dụng Docker layer cache
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+
+# 7. Copy toàn bộ source code project (đã lọc qua .dockerignore)
+COPY . .
+
+# 8. Tạo và cấp quyền đọc/ghi cho các thư mục upload/tạm
+RUN mkdir -p /var/www/html/public/assets/img_product \
+             /var/www/html/public/assets/img_logo \
+             /var/www/html/public/assets/img_temp \
+    && chown -R www-data:www-data /var/www/html/public/assets/img_product \
+                                  /var/www/html/public/assets/img_logo \
+                                  /var/www/html/public/assets/img_temp \
+    && chmod -R 775 /var/www/html/public/assets/img_product \
+                    /var/www/html/public/assets/img_logo \
+                    /var/www/html/public/assets/img_temp
+
+# 9. Mở cổng 10000 theo chuẩn Render Web Service
+EXPOSE 10000
+
+# 10. Chạy Apache ở chế độ foreground để container luôn hoạt động
+CMD ["apache2-foreground"]
