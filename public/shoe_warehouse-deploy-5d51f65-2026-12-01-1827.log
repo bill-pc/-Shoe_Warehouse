@@ -1,0 +1,105 @@
+2026-12-01T11:27:35.653578348Z ==> Cloning from https://github.com/bill-pc/-Shoe_Warehouse
+2026-12-01T11:27:38.577241935Z ==> Checking out commit 5d51f65551ca9c82164b584badbaf681398d43ea in branch deploy-render
+2026-12-01T11:27:40.549475508Z #1 [internal] load build definition from Dockerfile
+2026-12-01T11:27:40.549491365Z #1 transferring dockerfile: 3.26kB done
+2026-12-01T11:27:40.549493136Z #1 DONE 0.0s
+2026-12-01T11:27:40.549494377Z 
+2026-12-01T11:27:40.549495761Z #2 [internal] load metadata for docker.io/library/composer:2
+2026-12-01T11:27:41.683113873Z #2 ...
+2026-12-01T11:27:41.683133826Z 
+2026-12-01T11:27:41.683137171Z #3 [auth] library/composer:pull render-prod/docker-mirror-repository/library/composer:pull token for us-west1-docker.pkg.dev
+2026-12-01T11:27:41.683140767Z #3 DONE 0.0s
+2026-12-01T11:27:41.683142517Z 
+2026-12-01T11:27:41.683144611Z #4 [auth] library/php:pull render-prod/docker-mirror-repository/library/php:pull token for us-west1-docker.pkg.dev
+2026-12-01T11:27:41.683146535Z #4 DONE 0.0s
+2026-12-01T11:27:41.833301825Z 
+2026-12-01T11:27:41.83331753Z #5 [internal] load metadata for docker.io/library/php:8.0-apache
+2026-12-01T11:27:42.994821987Z #5 DONE 2.6s
+2026-12-01T11:27:42.994836532Z 
+2026-12-01T11:27:42.994838647Z #2 [internal] load metadata for docker.io/library/composer:2
+2026-12-01T11:27:43.896837Z #2 DONE 3.5s
+2026-12-01T11:27:44.02444784Z 
+2026-12-01T11:27:44.024468668Z #6 [internal] load .dockerignore
+2026-12-01T11:27:44.024472321Z #6 transferring context: 578B done
+2026-12-01T11:27:44.024473914Z #6 DONE 0.0s
+2026-12-01T11:27:44.024475145Z 
+2026-12-01T11:27:44.024477061Z #7 [stage-0  1/10] FROM docker.io/library/php:8.0-apache@sha256:c87b4c94d53b35520467b6d026f38656ab9a6d446fa3a0fbba1bc633125f9ad2
+2026-12-01T11:27:44.024478562Z #7 resolve docker.io/library/php:8.0-apache@sha256:c87b4c94d53b35520467b6d026f38656ab9a6d446fa3a0fbba1bc633125f9ad2 done
+2026-12-01T11:27:44.024480063Z #7 DONE 0.0s
+2026-12-01T11:27:44.024481342Z 
+2026-12-01T11:27:44.024483048Z #8 FROM docker.io/library/composer:2@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365
+2026-12-01T11:27:44.024484316Z #8 resolve docker.io/library/composer:2@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 done
+2026-12-01T11:27:44.024485748Z #8 DONE 0.0s
+2026-12-01T11:27:44.024486936Z 
+2026-12-01T11:27:44.024488124Z #9 importing cache manifest
+2026-12-01T11:27:44.024489828Z #9 inferred cache manifest type: application/vnd.oci.image.manifest.v1+json done
+2026-12-01T11:27:44.024494246Z #9 DONE 0.1s
+2026-12-01T11:27:44.024495403Z 
+2026-12-01T11:27:44.024496648Z #10 [internal] load build context
+2026-12-01T11:27:44.02449886Z #10 transferring context: 4.08MB 0.0s done
+2026-12-01T11:27:44.150315083Z #10 DONE 0.0s
+2026-12-01T11:27:44.150329791Z 
+2026-12-01T11:27:44.15033298Z #11 [stage-0  7/10] COPY composer.json composer.lock ./
+2026-12-01T11:27:44.150334807Z #11 CACHED
+2026-12-01T11:27:44.150336047Z 
+2026-12-01T11:27:44.150337929Z #12 [stage-0  8/10] RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+2026-12-01T11:27:44.150339322Z #12 CACHED
+2026-12-01T11:27:44.150340489Z 
+2026-12-01T11:27:44.150342357Z #13 [stage-0  3/10] COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+2026-12-01T11:27:44.150343626Z #13 CACHED
+2026-12-01T11:27:44.150344712Z 
+2026-12-01T11:27:44.15034656Z #14 [stage-0  5/10] RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf     && sed -i 's/Listen 80/Listen 10000/g' /etc/apache2/ports.conf     && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:10000>/g' /etc/apache2/sites-available/000-default.conf     && printf "\n<Directory /var/www/html/public>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n" >> /etc/apache2/sites-available/000-default.conf
+2026-12-01T11:27:44.150392451Z #14 CACHED
+2026-12-01T11:27:44.150393839Z 
+2026-12-01T11:27:44.150395449Z #15 [stage-0  9/10] COPY . .
+2026-12-01T11:27:44.150396677Z #15 CACHED
+2026-12-01T11:27:44.150397773Z 
+2026-12-01T11:27:44.150399347Z #16 [stage-0  4/10] RUN a2enmod rewrite
+2026-12-01T11:27:44.150400591Z #16 CACHED
+2026-12-01T11:27:44.150401794Z 
+2026-12-01T11:27:44.150403086Z #17 [stage-0  6/10] WORKDIR /var/www/html
+2026-12-01T11:27:44.150404285Z #17 CACHED
+2026-12-01T11:27:44.150405369Z 
+2026-12-01T11:27:44.150407159Z #18 [stage-0  2/10] RUN printf "deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n" > /etc/apt/sources.list     && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until     && apt-get update && apt-get install -y --no-install-recommends     git     unzip     libpq-dev     libzip-dev     libpng-dev     libjpeg62-turbo-dev     libfreetype6-dev     libwebp-dev     libonig-dev     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp     && docker-php-ext-install -j$(nproc)         pgsql         pdo_pgsql         gd         zip         mbstring     && apt-get clean     && rm -rf /var/lib/apt/lists/*
+2026-12-01T11:27:44.150412831Z #18 CACHED
+2026-12-01T11:27:44.150414007Z 
+2026-12-01T11:27:44.15043237Z #19 [stage-0 10/10] RUN mkdir -p /var/www/html/public/assets/img_product              /var/www/html/public/assets/img_logo              /var/www/html/public/assets/img_temp     && chown -R www-data:www-data /var/www/html/public/assets/img_product                                   /var/www/html/public/assets/img_logo                                   /var/www/html/public/assets/img_temp     && chmod -R 775 /var/www/html/public/assets/img_product                     /var/www/html/public/assets/img_logo                     /var/www/html/public/assets/img_temp
+2026-12-01T11:27:44.150444221Z #19 CACHED
+2026-12-01T11:27:44.150446743Z 
+2026-12-01T11:27:44.150449341Z #20 exporting to image
+2026-12-01T11:27:44.150451923Z #20 exporting layers done
+2026-12-01T11:27:44.150453974Z #20 pushing layers
+2026-12-01T11:27:44.365684629Z #20 pushing layers 0.2s done
+2026-12-01T11:27:44.36570333Z #20 DONE 0.3s
+2026-12-01T11:27:44.365706018Z 
+2026-12-01T11:27:44.365708331Z #21 exporting cache to registry
+2026-12-01T11:27:44.365710936Z #21 sending cache export
+2026-12-01T11:27:44.387630956Z #21 sending cache export 0.3s done
+2026-12-01T11:27:44.387648658Z #21 DONE 0.3s
+2026-12-01T11:27:47.064739817Z ==> Deploying...
+2026-12-01T11:27:47.312011593Z ==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
+2026-12-01T11:27:54.078946908Z AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using 10.29.247.9. Set the 'ServerName' directive globally to suppress this message
+2026-12-01T11:27:54.18120523Z AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using 10.29.247.9. Set the 'ServerName' directive globally to suppress this message
+2026-12-01T11:27:54.278195879Z [Tue Dec 01 11:27:54.278038 2026] [mpm_prefork:notice] [pid 1] AH00163: Apache/2.4.56 (Debian) PHP/8.0.30 configured -- resuming normal operations
+2026-12-01T11:27:54.278219759Z [Tue Dec 01 11:27:54.278093 2026] [core:notice] [pid 1] AH00094: Command line: 'apache2 -D FOREGROUND'
+2026-12-01T11:27:56.794916107Z ::1 - - [01/Dec/2026:11:27:56 +0000] "HEAD / HTTP/1.1" 200 328 "-" "Go-http-client/1.1"
+2026-12-01T11:27:58.657338829Z ==> Your service is live 🎉
+2026-12-01T11:27:58.782614453Z ::1 - - [01/Dec/2026:11:27:58 +0000] "GET / HTTP/1.1" 200 1592 "-" "Go-http-client/2.0"
+2026-12-01T11:27:58.888432531Z ==> 
+2026-12-01T11:27:58.890715383Z ==> ///////////////////////////////////////////////////////////
+2026-12-01T11:27:58.893049631Z ==> 
+2026-12-01T11:27:58.895164594Z ==> Available at your primary URL https://shoe-warehouse.onrender.com
+2026-12-01T11:27:58.897073906Z ==> 
+2026-12-01T11:27:58.899005367Z ==> ///////////////////////////////////////////////////////////
+2026-12-01T11:28:02.111226517Z ::1 - - [01/Dec/2026:11:28:02 +0000] "GET / HTTP/1.1" 200 1528 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:02.264695705Z ::1 - - [01/Dec/2026:11:28:02 +0000] "GET /assets/css/login.css HTTP/1.1" 200 2656 "https://shoe-warehouse.onrender.com/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:02.37863481Z ::1 - - [01/Dec/2026:11:28:02 +0000] "GET /assets/img_logo/bg1.jpg HTTP/1.1" 304 195 "https://shoe-warehouse.onrender.com/assets/css/login.css" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.477288007Z ::1 - - [01/Dec/2026:11:28:06 +0000] "POST / HTTP/1.1" 302 508 "https://shoe-warehouse.onrender.com/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.637123076Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /index.php?page=dashboard HTTP/1.1" 200 2706 "https://shoe-warehouse.onrender.com/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.743459526Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/categories.css HTTP/1.1" 200 1277 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.749239202Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/dashboard.css HTTP/1.1" 200 2086 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.749598381Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/main.css HTTP/1.1" 200 993 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.751703288Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/topbar.css HTTP/1.1" 200 3402 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.75290071Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/header.css HTTP/1.1" 200 507 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.756959329Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/js/sidebar.js HTTP/1.1" 200 1724 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+2026-12-01T11:28:06.811417324Z ::1 - - [01/Dec/2026:11:28:06 +0000] "GET /assets/css/sidebar.css HTTP/1.1" 200 1960 "https://shoe-warehouse.onrender.com/index.php?page=dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
