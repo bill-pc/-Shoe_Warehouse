@@ -333,9 +333,17 @@ class ReportController
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFF3CD']],
                 'font' => ['bold' => true, 'color' => ['rgb' => '664D03']],
             ],
+            'RECOMMEND_IMPORT' => [
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'CFE2FF']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '084298']],
+            ],
             'NORMAL' => [
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D1E7DD']],
                 'font' => ['bold' => true, 'color' => ['rgb' => '0F5132']],
+            ],
+            'TARGET_MET' => [
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D3D3D4']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '141619']],
             ],
             'HIGH_STOCK' => [
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'CFF4FC']],

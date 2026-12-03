@@ -241,7 +241,9 @@ $summary_data = $summary_data ?? [];
             'ALL'               => count($inventory),
             'OUT_OF_STOCK'      => 0,
             'LOW_STOCK'         => 0,
+            'RECOMMEND_IMPORT'  => 0,
             'NORMAL'            => 0,
+            'TARGET_MET'        => 0,
             'HIGH_STOCK'        => 0,
             'INSUFFICIENT_DATA' => 0,
         ];
@@ -262,7 +264,9 @@ $summary_data = $summary_data ?? [];
                     <option value="ALL">Tất cả (<?= $statusCounts['ALL'] ?>)</option>
                     <option value="OUT_OF_STOCK">Hết hàng (<?= $statusCounts['OUT_OF_STOCK'] ?>)</option>
                     <option value="LOW_STOCK">Sắp hết hàng (<?= $statusCounts['LOW_STOCK'] ?>)</option>
+                    <option value="RECOMMEND_IMPORT">Khuyến khích nhập thêm (<?= $statusCounts['RECOMMEND_IMPORT'] ?>)</option>
                     <option value="NORMAL">Bình thường (<?= $statusCounts['NORMAL'] ?>)</option>
+                    <option value="TARGET_MET">Đạt mục tiêu (<?= $statusCounts['TARGET_MET'] ?>)</option>
                     <option value="HIGH_STOCK">Tồn kho cao (<?= $statusCounts['HIGH_STOCK'] ?>)</option>
                     <option value="INSUFFICIENT_DATA">Chưa đủ dữ liệu (<?= $statusCounts['INSUFFICIENT_DATA'] ?>)</option>
                 </select>
@@ -293,8 +297,20 @@ $summary_data = $summary_data ?? [];
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
+                    <div class="small text-muted">Khuyến khích nhập</div>
+                    <div class="fw-bold text-primary fs-5" id="countRecommendImport"><?= $statusCounts['RECOMMEND_IMPORT'] ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Bình thường</div>
                     <div class="fw-bold text-success fs-5" id="countNormal"><?= $statusCounts['NORMAL'] ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="p-2 rounded border bg-light text-center">
+                    <div class="small text-muted">Đạt mục tiêu</div>
+                    <div class="fw-bold text-dark fs-5" id="countTargetMet"><?= $statusCounts['TARGET_MET'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
@@ -323,6 +339,7 @@ $summary_data = $summary_data ?? [];
                         <th>Tồn hiện tại</th>
                         <th>Xuất 30 ngày</th>
                         <th>Ngưỡng thấp</th>
+                        <th>Bình thường</th>
                         <th>Mục tiêu</th>
                         <th>Đề xuất nhập</th>
                         <th>Trạng thái</th>
@@ -331,7 +348,7 @@ $summary_data = $summary_data ?? [];
                 <tbody>
                     <?php if (empty($inventory)): ?>
                         <tr>
-                            <td colspan="11" class="text-center py-4 text-muted">Chưa có dữ liệu biến thể trong kho.</td>
+                            <td colspan="12" class="text-center py-4 text-muted">Chưa có dữ liệu biến thể trong kho.</td>
                         </tr>
                     <?php else: foreach ($inventory as $var): ?>
                         <tr class="inv-variant-row"
@@ -354,6 +371,7 @@ $summary_data = $summary_data ?? [];
                             <td class="text-center fw-bold variant-stock"><?= (int)$var['stock'] ?></td>
                             <td class="text-center"><?= (int)($var['total_export_30d'] ?? 0) ?></td>
                             <td class="text-center"><?= $var['min_stock'] !== null ? (int)$var['min_stock'] : '-' ?></td>
+                            <td class="text-center"><?= isset($var['normal_stock']) && $var['normal_stock'] !== null ? (int)$var['normal_stock'] : '-' ?></td>
                             <td class="text-center"><?= $var['target_stock'] !== null ? (int)$var['target_stock'] : '-' ?></td>
                             <td class="text-center fw-bold <?= ($var['suggested_import'] ?? 0) > 0 ? 'text-primary' : 'text-muted' ?>">
                                 <?= $var['suggested_import'] !== null ? (int)$var['suggested_import'] : '-' ?>

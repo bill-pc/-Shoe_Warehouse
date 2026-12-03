@@ -287,7 +287,8 @@ async function autoFillExportForm(detailId) {
                        style="padding-left:36px;" autocomplete="off"
                        placeholder="Tìm mã ô, kệ, tầng (VD: A_1, Kệ B)..."
                        aria-label="Tìm vị trí lấy hàng" oninput="filterPickLocations(this.value)">
-            </div>`;
+            </div>
+            <div class="pick-locations-list w-100" style="max-height: 345px; overflow-y: auto; padding-right: 4px;">`;
         locs.forEach(l => {
             // Tìm số lượng đã tạm lưu trên kệ/ô này
             const savedItem = Array.isArray(savedLocs) ? savedLocs.find(s => s.shelf_id == l.shelf_id && s.slot_code == l.slot_code) : null;
@@ -327,6 +328,7 @@ async function autoFillExportForm(detailId) {
                 </div>
             </div>`;
         });
+        html += `</div>`;
         locContainer.innerHTML = html;
         validatePickTotal();
 

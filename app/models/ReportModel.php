@@ -448,7 +448,9 @@ class ReportModel
             }
 
             $metrics = calculateSmartStockMetrics($curStock, (int)$row['total_export_30d']);
+            $row['stock_after_export'] = $metrics['stock_after_export'];
             $row['min_stock'] = $metrics['min_stock'];
+            $row['normal_stock'] = $metrics['normal_stock'];
             $row['target_stock'] = $metrics['target_stock'];
             $row['suggested_import'] = $metrics['suggested_import'];
             $row['status_code'] = $metrics['status_code'];
@@ -678,7 +680,7 @@ class ReportModel
                 JOIN product_variants pv ON p.product_id = pv.product_id 
                 JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
                 WHERE exp30.total_export_30d > 0
-                  AND pv.stock <= CEIL(exp30.total_export_30d * {$minRatio})
+                  AND pv.stock < CEIL(exp30.total_export_30d * {$minRatio})
                   AND pv.is_deleted = false AND pv.status = true
                   AND p.is_deleted = false AND p.status = true
                   AND c.is_deleted = false AND c.status = true
@@ -720,7 +722,7 @@ class ReportModel
                 JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
                 WHERE p.category_id = $1
                   AND exp30.total_export_30d > 0
-                  AND pv.stock <= CEIL(exp30.total_export_30d * {$minRatio})
+                  AND pv.stock < CEIL(exp30.total_export_30d * {$minRatio})
                   AND pv.is_deleted = false AND pv.status = true
                   AND p.is_deleted = false AND p.status = true
                 GROUP BY p.product_id, p.product_name";
@@ -756,7 +758,7 @@ class ReportModel
                 JOIN ({$exportSubquery}) exp30 ON pv.variant_id = exp30.variant_id
                 WHERE pv.product_id = $1
                   AND exp30.total_export_30d > 0
-                  AND pv.stock <= CEIL(exp30.total_export_30d * {$minRatio})
+                  AND pv.stock < CEIL(exp30.total_export_30d * {$minRatio})
                   AND pv.is_deleted = false AND pv.status = true";
         } else {
             $tType = strtoupper($type);
