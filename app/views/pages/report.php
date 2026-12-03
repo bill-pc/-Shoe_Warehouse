@@ -155,7 +155,7 @@ $summary_data = $summary_data ?? [];
     <div class="row">
         <div class="col-lg-7 mb-4">
             <div class="card-custom h-100">
-                <h6 class="section-title">Sản Phẩm Giao Dịch Nhiều Nhất (Flow)</h6>
+                <h6 class="section-title">Sản Phẩm Giao Dịch Nhiều Nhất</h6>
                 <div class="chart-container"><canvas id="productFlowChart"></canvas></div>
             </div>
         </div>
@@ -187,7 +187,7 @@ $summary_data = $summary_data ?? [];
     </div>
 
     <div class="card-custom mb-4">
-        <h6 class="section-title">Chi Tiết Biến Thể Thuộc Top 5 Sản Phẩm Lưu Chuyển Mạnh Nhất</h6>
+        <h6 class="section-title">Chi Tiết Biến Thể Giao Dịch Nhiều Nhất</h6>
         <?php
         $groupedFlow = [];
         foreach ($variant_flow as $row) {
@@ -212,10 +212,15 @@ $summary_data = $summary_data ?? [];
                         ?>
                             <div class="v-item">
                                 <div class="v-item-title">
-                                    <span>Sz: <?= $v['size'] ?> | <?= htmlspecialchars($v['color']) ?></span>
-                                    <span class="text-muted small">Flow: <?= number_format($total_v) ?></span>
+                                    <span>Size: <?= $v['size'] ?> | <?= htmlspecialchars($v['color']) ?></span>
+                                    <span class="text-muted small">Số lượng: <?= number_format($total_v) ?></span>
                                 </div>
-                                <div class="progress-stacked">
+                                <div class="progress-stacked"
+                                     style="cursor: pointer;"
+                                     data-bs-toggle="tooltip"
+                                     data-bs-placement="top"
+                                     data-bs-html="true"
+                                     title="Nhập: <b><?= number_format($v['imp']) ?> đôi</b><br>Xuất: <b><?= number_format($v['exp']) ?> đôi</b>">
                                     <div class="progress-imp" style="width: <?= $pct_imp ?>%;"></div>
                                     <div class="progress-exp" style="width: <?= $pct_exp ?>%;"></div>
                                 </div>
@@ -277,31 +282,31 @@ $summary_data = $summary_data ?? [];
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Hết hàng</div>
-                    <div class="fw-bold text-danger fs-5"><?= $statusCounts['OUT_OF_STOCK'] ?></div>
+                    <div class="fw-bold text-danger fs-5" id="countOutOfStock"><?= $statusCounts['OUT_OF_STOCK'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Sắp hết hàng</div>
-                    <div class="fw-bold text-warning fs-5"><?= $statusCounts['LOW_STOCK'] ?></div>
+                    <div class="fw-bold text-warning fs-5" id="countLowStock"><?= $statusCounts['LOW_STOCK'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Bình thường</div>
-                    <div class="fw-bold text-success fs-5"><?= $statusCounts['NORMAL'] ?></div>
+                    <div class="fw-bold text-success fs-5" id="countNormal"><?= $statusCounts['NORMAL'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Tồn kho cao</div>
-                    <div class="fw-bold text-info fs-5"><?= $statusCounts['HIGH_STOCK'] ?></div>
+                    <div class="fw-bold text-info fs-5" id="countHighStock"><?= $statusCounts['HIGH_STOCK'] ?></div>
                 </div>
             </div>
             <div class="col-12 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Chưa đủ dữ liệu</div>
-                    <div class="fw-bold text-secondary fs-5"><?= $statusCounts['INSUFFICIENT_DATA'] ?></div>
+                    <div class="fw-bold text-secondary fs-5" id="countInsufficient"><?= $statusCounts['INSUFFICIENT_DATA'] ?></div>
                 </div>
             </div>
         </div>
@@ -317,8 +322,8 @@ $summary_data = $summary_data ?? [];
                         <th>Kích thước</th>
                         <th>Tồn hiện tại</th>
                         <th>Xuất 30 ngày</th>
-                        <th>Ngưỡng thấp (20%)</th>
-                        <th>Mục tiêu (70%)</th>
+                        <th>Ngưỡng thấp</th>
+                        <th>Mục tiêu</th>
                         <th>Đề xuất nhập</th>
                         <th>Trạng thái</th>
                     </tr>
