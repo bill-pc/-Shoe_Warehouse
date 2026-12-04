@@ -133,6 +133,7 @@ class ImportController
         $user_id = $_SESSION['user_id'];
 
         $final_status = $this->model->completeImportTicket($ticket_id, $user_id);
+        if (ob_get_length()) ob_clean();
 
         if ($final_status !== false) {
             echo json_encode(['status' => 'success', 'final_status' => $final_status]);
@@ -206,7 +207,7 @@ class ImportController
         $user_id = $_SESSION['user_id'];
         $res = $this->model->finalizeImport($ticket_id, $user_id);
         if ($res) {
-            $this->triggerManagerSync($ticket_id, 'COMPLETED', date('d/m/Y H:i'));
+            $this->triggerManagerSync($ticket_id, 'Đã hoàn thành', date('d/m/Y H:i'));
         }
         echo json_encode(['success' => $res]);
         exit;

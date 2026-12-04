@@ -19,9 +19,9 @@ class ImportModel
      */
     public function getMyImports($staff_id)
     {
-        $sql = "SELECT ticket_id, ticket_code, status, created_at 
+        $sql = "SELECT ticket_id, ticket_code, status, created_at, supplier_name, parent_ticket_id
                 FROM tickets 
-                WHERE staff_id = $1 AND ticket_type = 'IMPORT' AND status IN ('PENDING', 'PROCESSING', 'PAUSED') AND is_deleted = false 
+                WHERE staff_id = $1 AND ticket_type = 'IMPORT' AND status IN ('Chờ nhập hàng', 'Chờ xử lý', 'Đang xử lý', 'Tạm ngừng', 'Chờ lập biên bản') AND is_deleted = false 
                 ORDER BY created_at DESC";
 
         $res = pg_query_params($this->conn, $sql, [$staff_id]);
@@ -141,10 +141,12 @@ class ImportModel
             // 🥇 BỔ SUNG: Truy vấn lấy mã ticket_code từ bảng tickets
             $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
             $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
-            $sqlTemp = "SELECT variant_id, actual_qty, putaway_locations FROM ticket_import_temp WHERE ticket_id = $1";
+            $sqlTemp = "SELECT variant_id, expected_qty, actual_qty, putaway_locations, note FROM ticket_import_temp WHERE ticket_id = $1";
             $resTemp = pg_query_params($this->conn, $sqlTemp, [$ticket_id]);
+            $temp_rows = [];
             if ($resTemp) {
                 while ($row = pg_fetch_assoc($resTemp)) {
+                    $temp_rows[] = $row;
                     $v_id = $row['variant_id'];
                     $qty = (int)$row['actual_qty'];
                     $locations = json_decode($row['putaway_locations'], true) ?: [];
@@ -163,44 +165,6 @@ class ImportModel
                     if ($qty !== $shelves_qty) {
                         throw new Exception("Số lượng thực tế nhập của biến thể ID $v_id ($qty đôi) không khớp với tổng số lượng xếp lên kệ ($shelves_qty đôi)!");
                     }
-
-                    // Thực tế nhận 0 đôi (NCC giao thiếu toàn bộ / giao nhầm) -> không cộng kho, không ghi lịch sử nhập 0 đôi
-                    if ($qty <= 0) {
-                        continue;
-                    }
-
-                    // Cập nhật tồn kho bảng product_variants bằng SỐ LƯỢNG THỰC TẾ
-                    pg_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$qty, $v_id]);
-
-                    // 🚀 Thay thế "TICKET-$ticket_id" thành $ticket_code
-                    pg_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('IMPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
-
-                    // Đẩy giày vào các ô kệ đã chọn (kèm ticket_id và ngày lưu created_at)
-                    if (count($locations) > 0) {
-                        $this->addItemsToShelves($locations, $ticket_id, date('Y-m-d H:i:s'));
-
-                        // Lưu cố định snapshot vị trí tại thời điểm nhập kho vào ticket_details.note
-                        // để lịch sử phiếu và mã QR không bị thay đổi khi kho xuất/nhập sau này
-                        $resNote = pg_query_params(
-                            $this->conn,
-                            "SELECT note FROM ticket_details WHERE ticket_id = $1 AND variant_id = $2 LIMIT 1",
-                            [$ticket_id, $v_id]
-                        );
-                        $existingNote = ($resNote && ($nRow = pg_fetch_assoc($resNote))) ? trim((string)($nRow['note'] ?? '')) : '';
-                        if ($existingNote !== '' && $existingNote[0] !== '[' && $existingNote[0] !== '{') {
-                            $snapshotNote = json_encode([
-                                'note' => $existingNote,
-                                'locations' => $locations
-                            ], JSON_UNESCAPED_UNICODE);
-                        } else {
-                            $snapshotNote = $row['putaway_locations'];
-                        }
-                        pg_query_params(
-                            $this->conn,
-                            "UPDATE ticket_details SET note = $1 WHERE ticket_id = $2 AND variant_id = $3",
-                            [$snapshotNote, $ticket_id, $v_id]
-                        );
-                    }
                 }
             }
 
@@ -209,21 +173,68 @@ class ImportModel
             $resCheck = pg_query_params($this->conn, $sqlCheck, [$ticket_id]);
             $hasDiff = pg_fetch_result($resCheck, 0, 0) === 't';
 
-            $final_status = $hasDiff ? 'COMPLETE_DIFF' : 'COMPLETED';
+            $final_status = 'Chờ lập biên bản';
             $is_diff_val = $hasDiff ? 'true' : 'false';
 
-            // Cập nhật phiếu mẹ
-            pg_query_params($this->conn, "UPDATE tickets SET status = $2, is_diff = $3, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id, $final_status, $is_diff_val]);
-
-            pg_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
+            // Giữ nguyên ticket_import_temp để nhân viên có thể kiểm tra/sửa lại nếu Kế toán báo lệch.
+            // Tồn kho & vị trí kệ chỉ được chốt khi Kế toán bấm Lập Biên bản nhập kho (commitStockAndShelves).
+            $resUpdTk = @pg_query_params($this->conn, "UPDATE tickets SET status = $2, is_diff = $3, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id, $final_status, $is_diff_val]);
+            if (!$resUpdTk) {
+                throw new Exception('Lỗi cập nhật trạng thái phiếu nhập: ' . pg_last_error($this->conn));
+            }
 
             pg_query($this->conn, "COMMIT");
+            try {
+                require_once __DIR__ . '/../../vendor/autoload.php';
+                $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                    $pusher = new Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                    $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_confirmed', 'ticket_id' => $ticket_id]);
+                }
+            } catch (\Throwable $e) {
+            }
             return $final_status;
         } catch (Exception $e) {
             pg_query($this->conn, "ROLLBACK");
             $_SESSION['import_error'] = $e->getMessage(); // Lưu thông báo lỗi đối soát chi tiết
             return false;
         }
+    }
+
+    /**
+     * Chốt tồn kho, đẩy giày lên kệ, ghi lịch sử transactions và xóa ticket_import_temp
+     * (Chỉ gọi khi Kế toán xác nhận Lập Biên bản nhập kho -> trạng thái Hoàn thành)
+     */
+    public function commitStockAndShelves($ticket_id, $user_id)
+    {
+        $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
+        $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
+        $sqlTemp = "SELECT variant_id, expected_qty, actual_qty, putaway_locations, note FROM ticket_import_temp WHERE ticket_id = $1";
+        $resTemp = pg_query_params($this->conn, $sqlTemp, [$ticket_id]);
+        if ($resTemp) {
+            while ($row = pg_fetch_assoc($resTemp)) {
+                $v_id = (int)$row['variant_id'];
+                $qty = (int)$row['actual_qty'];
+                $locations = json_decode($row['putaway_locations'], true) ?: [];
+                if ($qty <= 0) continue;
+
+                pg_query_params($this->conn, "UPDATE product_variants SET stock = stock + $1 WHERE variant_id = $2", [$qty, $v_id]);
+                pg_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('IMPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
+
+                if (count($locations) > 0) {
+                    $this->addItemsToShelves($locations, $ticket_id, date('Y-m-d H:i:s'));
+                    $resNote = pg_query_params($this->conn, "SELECT note FROM ticket_details WHERE ticket_id = $1 AND variant_id = $2 LIMIT 1", [$ticket_id, $v_id]);
+                    $existingNote = ($resNote && ($nRow = pg_fetch_assoc($resNote))) ? trim((string)($nRow['note'] ?? '')) : '';
+                    if ($existingNote !== '' && $existingNote[0] !== '[' && $existingNote[0] !== '{') {
+                        $snapshotNote = json_encode(['note' => $existingNote, 'locations' => $locations], JSON_UNESCAPED_UNICODE);
+                    } else {
+                        $snapshotNote = $row['putaway_locations'];
+                    }
+                    pg_query_params($this->conn, "UPDATE ticket_details SET note = $1 WHERE ticket_id = $2 AND variant_id = $3", [$snapshotNote, $ticket_id, $v_id]);
+                }
+            }
+        }
+        pg_query_params($this->conn, "DELETE FROM ticket_import_temp WHERE ticket_id = $1", [$ticket_id]);
     }
 
 
@@ -235,7 +246,7 @@ class ImportModel
     {
         pg_query($this->conn, "BEGIN");
         try {
-            pg_query_params($this->conn, "UPDATE tickets SET status = 'PROCESSING' WHERE ticket_id = $1", [$ticket_id]);
+            pg_query_params($this->conn, "UPDATE tickets SET status = 'Đang xử lý' WHERE ticket_id = $1", [$ticket_id]);
 
             $sql = "INSERT INTO ticket_import_temp (ticket_id, variant_id, expected_qty, actual_qty)
                 SELECT ticket_id, variant_id, quantity, 0 

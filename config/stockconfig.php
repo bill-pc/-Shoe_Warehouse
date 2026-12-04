@@ -29,7 +29,7 @@ if (!function_exists('getExport30DaysSqlSubquery')) {
                 LEFT JOIN tickets tk ON t.reference_id = tk.ticket_code
                 WHERE t.transaction_type = 'EXPORT'
                   AND t.created_at >= NOW() - INTERVAL '{$days} days'
-                  AND (tk.ticket_id IS NULL OR tk.status IN ('COMPLETED', 'COMPLETE_DIFF'))
+                  AND (tk.ticket_id IS NULL OR tk.status IN ('Đã hoàn thành', 'Có sai lệch'))
                 GROUP BY t.variant_id";
     }
 }

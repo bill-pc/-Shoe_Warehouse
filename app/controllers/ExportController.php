@@ -110,7 +110,7 @@ class ExportController
                 // Truyền thêm biến $user_id để ghi nhận lịch sử giao dịch
                 if ($this->model->completeExportTicket($ticket_id, $user_id)) {
                     $completed_at = date('d/m/Y H:i');
-                    $this->triggerManagerSync($ticket_id, 'COMPLETED', $completed_at);
+                    $this->triggerManagerSync($ticket_id, 'Đã hoàn thành', $completed_at);
                     echo json_encode(['status' => 'success']);
                 } else {
                     echo json_encode(['status' => 'error', 'message' => 'Lỗi trừ kho thực tế.']);

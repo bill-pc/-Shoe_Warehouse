@@ -19,7 +19,7 @@ class ExportModel
     {
         $sql = "SELECT ticket_id, ticket_code, status, created_at 
                 FROM tickets 
-                WHERE staff_id = $1 AND ticket_type = 'EXPORT' AND status IN ('PENDING', 'PROCESSING', 'PAUSED') AND is_deleted = false 
+                WHERE staff_id = $1 AND ticket_type = 'EXPORT' AND status IN ('Chờ xử lý', 'Đang xử lý', 'Tạm ngừng') AND is_deleted = false 
                 ORDER BY created_at DESC";
         $res = pg_query_params($this->conn, $sql, [$staff_id]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
@@ -84,7 +84,7 @@ class ExportModel
             WHERE td.variant_id = $1
               AND td.detail_id <> $2
               AND t.ticket_type = 'EXPORT'
-              AND t.status IN ('PENDING', 'PROCESSING', 'PAUSED')
+              AND t.status IN ('Chờ xử lý', 'Đang xử lý', 'Tạm ngừng')
               AND t.is_deleted = false
               AND td.note IS NOT NULL
               AND BTRIM(td.note) <> ''
@@ -295,7 +295,7 @@ class ExportModel
                 pg_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('EXPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
             }
 
-            pg_query_params($this->conn, "UPDATE tickets SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id]);
+            pg_query_params($this->conn, "UPDATE tickets SET status = 'Đã hoàn thành', completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id]);
 
             pg_query($this->conn, "COMMIT");
             return true;

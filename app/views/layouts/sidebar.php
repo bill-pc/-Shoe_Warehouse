@@ -1,5 +1,20 @@
 <?php
 $page = $page ?? 'dashboard';
+$currentRole = isset($_SESSION['role']) ? strtoupper($_SESSION['role']) : '';
+$__accHasPendingPo = false;
+$__accHasPendingImp = false;
+$__accHasPendingRec = false;
+if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
+    $__c = @getConnection();
+    if ($__c) {
+        $__r = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN purchase_orders po ON po.request_id = ir.request_id WHERE ir.request_type = 'IMPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND po.order_id IS NULL");
+        $__accHasPendingPo = $__r && ((int)pg_fetch_result($__r, 0, 'c') > 0);
+        $__r2 = @pg_query($__c, "SELECT COUNT(*) AS c FROM purchase_orders po LEFT JOIN tickets t ON t.order_id = po.order_id AND t.is_deleted = false WHERE t.ticket_id IS NULL AND po.status <> 'Đã tạo phiếu nhập'");
+        $__accHasPendingImp = $__r2 && ((int)pg_fetch_result($__r2, 0, 'c') > 0);
+        $__r3 = @pg_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+        $__accHasPendingRec = $__r3 && ((int)pg_fetch_result($__r3, 0, 'c') > 0);
+    }
+}
 ?>
 
 <aside class="sidebar">
@@ -11,81 +26,191 @@ $page = $page ?? 'dashboard';
         <p class="menu-title">MENU CHÍNH</p>
 
         <ul>
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) !== 'ADMIN'): ?>
-                <li class="<?= $page === 'dashboard' ? 'active' : '' ?>">
-                    <a href="index.php?page=dashboard">Tổng quan</a>
-                </li>
-            <?php endif; ?>
+            <li class="<?= $page === 'dashboard' ? 'active' : '' ?>">
+                <a href="index.php?page=dashboard">Tổng quan</a>
+            </li>
 
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) !== 'ADMIN'): ?>
+            <?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
                 <li class="<?= $page === 'categories' ? 'active' : '' ?>">
                     <a href="index.php?page=categories">
-                        <?= ($_SESSION['role'] === 'MANAGER') ? 'Quản lý danh mục' : 'Quản lý sản phẩm' ?>
+                        <?= ($currentRole === 'MANAGER') ? 'Quản lý danh mục' : 'Quản lý sản phẩm' ?>
                     </a>
                 </li>
             <?php endif; ?>
 
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) === 'ADMIN'): ?>
+            <?php if ($currentRole === 'ADMIN'): ?>
                 <li class="<?= $page === 'employees' ? 'active' : '' ?>">
                     <a href="index.php?page=employees">Quản lí Nhân viên</a>
                 </li>
             <?php endif; ?>
 
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) === 'MANAGER'): ?>
+            <?php if ($currentRole === 'OWNER'): ?>
+                <li class="<?= $page === 'owner_imports' ? 'active' : '' ?>">
+                    <a href="index.php?page=owner_imports">Duyệt phiếu <span id="nav-badge-owner-imports" class="badge rounded-pill bg-danger ms-1 d-none">!</span></a>
+                </li>
+                <?php $isOwnerDocActive = in_array($page, ['accountant_requests', 'purchase_orders', 'warehouse_records', 'purchase_invoices', 'owner_reconciliations']); ?>
+                <li class="nav-item <?= $isOwnerDocActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ownerDocMenu" aria-expanded="false">
+                        <span>Danh sách chứng từ <span id="nav-badge-owner-docs" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isOwnerDocActive ? 'show' : '' ?>" id="ownerDocMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=accountant_requests" class="ticket-link <?= $page === 'accountant_requests' ? 'ticket-active' : '' ?>">
+                                + Phiếu đề nghị
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=purchase_orders" class="ticket-link <?= $page === 'purchase_orders' ? 'ticket-active' : '' ?>">
+                                + Đơn mua hàng <span id="nav-badge-acc-po" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingPo ? '' : 'd-none' ?>">!</span>
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=warehouse_records&record_type=IMPORT" class="ticket-link <?= $page === 'warehouse_records' ? 'ticket-active' : '' ?>">
+                                + Biên bản nhập kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingRec ? '' : 'd-none' ?>">!</span>
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=purchase_invoices" class="ticket-link <?= $page === 'purchase_invoices' ? 'ticket-active' : '' ?>">
+                                + Hóa đơn mua hàng
+                            </a>
+                        </li>
+                    </ul>
+                </li>
                 <li class="<?= $page === 'report' ? 'active' : '' ?>">
-                    <a href="index.php?page=report">Xem thống kê kho</a>
+                    <a href="index.php?page=report">Xem thống kê</a>
                 </li>
             <?php endif; ?>
 
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) === 'MANAGER'): ?>
+            <?php if ($currentRole === 'ACCOUNTANT'): ?>
+                <li class="nav-item <?= $page === 'ticket_create' ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#accTicketMenu" aria-expanded="false">
+                        <span>Quản lí phiếu <span id="nav-badge-acc-tickets" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingImp ? '' : 'd-none' ?>">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $page === 'ticket_create' ? 'show' : '' ?>" id="accTicketMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=IMPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT') ? 'ticket-active' : '' ?>">
+                                + Phiếu nhập kho <span id="nav-badge-acc-imp" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingImp ? '' : 'd-none' ?>">!</span>
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=EXPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Phiếu xuất kho
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+                <li class="nav-item <?= in_array($page, ['accountant_requests', 'purchase_orders', 'warehouse_records', 'purchase_invoices']) ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#accDocMenu" aria-expanded="false">
+                        <span>Quản lý chứng từ <span id="nav-badge-acc-docs" class="badge rounded-pill bg-danger ms-1 <?= ($__accHasPendingPo || $__accHasPendingRec) ? '' : 'd-none' ?>">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= in_array($page, ['accountant_requests', 'purchase_orders', 'warehouse_records', 'purchase_invoices']) ? 'show' : '' ?>" id="accDocMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=accountant_requests" class="ticket-link <?= $page === 'accountant_requests' ? 'ticket-active' : '' ?>">
+                                + Phiếu đề nghị
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=purchase_orders" class="ticket-link <?= $page === 'purchase_orders' ? 'ticket-active' : '' ?>">
+                                + Đơn mua hàng <span id="nav-badge-acc-po" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingPo ? '' : 'd-none' ?>">!</span>
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=warehouse_records&record_type=IMPORT" class="ticket-link <?= $page === 'warehouse_records' ? 'ticket-active' : '' ?>">
+                                + Biên bản nhập kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingRec ? '' : 'd-none' ?>">!</span>
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=purchase_invoices" class="ticket-link <?= $page === 'purchase_invoices' ? 'ticket-active' : '' ?>">
+                                + Hóa đơn mua hàng
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+                <li class="<?= $page === 'report' ? 'active' : '' ?>">
+                    <a href="index.php?page=report">Xem thống kê</a>
+                </li>
+            <?php endif; ?>
+
+            <?php if ($currentRole === 'MANAGER'): ?>
+                <!-- 3. QUẢN LÝ PHIẾU ĐỀ NGHỊ -->
+                <?php $isReqMenuActive = ($page === 'ticket_create' && (($_GET['type'] ?? '') === 'EXPORT' || ($_GET['view'] ?? 'request') === 'request')); ?>
+                <li class="nav-item <?= $isReqMenuActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ticketMenu" aria-expanded="false">
+                        <span>Quản lý phiếu đề nghị <span id="nav-badge-mgr-req" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isReqMenuActive ? 'show' : '' ?>" id="ticketMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=IMPORT&view=request" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? 'request') === 'request') ? 'ticket-active' : '' ?>">
+                                + Phiếu đề nghị nhập
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=EXPORT" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Phiếu đề nghị xuất
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+
+                <!-- 4. DANH SÁCH PHIẾU -->
+                <?php $isListMenuActive = ($page === 'purchase_orders' || ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? '') === 'warehouse')); ?>
+                <li class="nav-item <?= $isListMenuActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#mgrTicketListMenu" aria-expanded="false">
+                        <span>Danh sách phiếu <span id="nav-badge-mgr-list" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isListMenuActive ? 'show' : '' ?>" id="mgrTicketListMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=purchase_orders" class="ticket-link <?= $page === 'purchase_orders' ? 'ticket-active' : '' ?>">
+                                + Danh sách đơn hàng
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=IMPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? '') === 'warehouse') ? 'ticket-active' : '' ?>">
+                                + Danh sách phiếu nhập
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+
+                <li class="<?= $page === 'owner_prices' ? 'active' : '' ?>">
+                    <a href="index.php?page=owner_prices">Quản lý giá sản phẩm</a>
+                </li>
+                <li class="<?= $page === 'owner_suppliers' ? 'active' : '' ?>">
+                    <a href="index.php?page=owner_suppliers">Quản lý nhà cung cấp</a>
+                </li>
+                <li class="<?= $page === 'report' ? 'active' : '' ?>">
+                    <a href="index.php?page=report">Xem thống kê</a>
+                </li>
                 <li class="<?= $page === 'history' ? 'active' : '' ?>">
                     <a href="index.php?page=history">Lịch sử xuất nhập</a>
                 </li>
             <?php endif; ?>
 
-            <!-- MENU QUẢN LÝ PHIẾU KHO -->
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) === 'MANAGER'): ?>
-                <li class="nav-item <?= in_array($page, ['ticket_create', 'ticket_list']) ? 'active' : '' ?>">
-                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ticketMenu" aria-expanded="false">
-                        <span>Quản lý Phiếu Kho</span>
-                        <i class="fas fa-caret-down"></i>
-                    </a>
-                    <ul class="collapse list-unstyled ms-3 mt-2 <?= in_array($page, ['ticket_create', 'ticket_list']) ? 'show' : '' ?>" id="ticketMenu">
-                        <li class="mb-2">
-                            <a href="index.php?page=ticket_create&type=IMPORT" class="ticket-link <?= ($page === 'ticket_create' && isset($_GET['type']) && $_GET['type'] === 'IMPORT') ? 'ticket-active' : '' ?>">
-                                + Tạo phiếu nhập
-                            </a>
-                        </li>
-                        <li class="mb-2">
-                            <a href="index.php?page=ticket_create&type=EXPORT" class="ticket-link <?= ($page === 'ticket_create' && isset($_GET['type']) && $_GET['type'] === 'EXPORT') ? 'ticket-active' : '' ?>">
-                                + Tạo phiếu xuất
-                            </a>
-                        </li>
-                    </ul>
-                </li>
-            <?php endif; ?>
-
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) !== 'ADMIN'): ?>
+            <?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
                 <li class="<?= $page === 'warehouse_map' ? 'active' : '' ?>">
                     <a href="index.php?page=warehouse_map">
-                        <?= ($_SESSION['role'] === 'MANAGER') ? 'Quản lý kệ hàng' : 'Xem vị trí kệ hàng' ?>
+                        <?= ($currentRole === 'MANAGER') ? 'Quản lý kệ' : 'Xem vị trí kệ hàng' ?>
                     </a>
                 </li>
             <?php endif; ?>
 
-            <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) === 'STAFF'): ?>
+            <?php if ($currentRole === 'STAFF'): ?>
+                <li class="<?= $page === 'warehouse_records' ? 'active' : '' ?>">
+                    <a href="index.php?page=warehouse_records&record_type=IMPORT">
+                        Biên bản nhập kho
+                    </a>
+                </li>
                 <li class="<?= $page === 'staff_ticket_history' ? 'active' : '' ?>">
                     <a href="index.php?page=staff_ticket_history">
                         Lịch sử công việc
                     </a>
                 </li>
             <?php endif; ?>
-
-            <!-- <?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) !== 'ADMIN'): ?>
-                <li>
-                    <a href="#" id="btn-open-ai" class="<?= $page === 'ai-prediction' ? 'active' : '' ?>">Trợ lý AI</a>
-                </li>
-            <?php endif; ?> -->
         </ul>
     </div>
 
@@ -94,7 +219,7 @@ $page = $page ?? 'dashboard';
     </form>
 </aside>
 
-<?php if (isset($_SESSION['role']) && strtoupper($_SESSION['role']) !== 'ADMIN'): ?>
+<?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
     <!-- Giao diện AI Chatbot -->
     <div id="ai-chat-container" class="ai-chat-minimized">
         <div class="ai-chat-header d-flex justify-content-between align-items-center px-3 py-2 bg-dark text-white">
@@ -124,3 +249,90 @@ $page = $page ?? 'dashboard';
 
 <!-- Load script riêng của AI Chatbot -->
 <script src="assets/js/sidebar.js"></script>
+
+<!-- PUSHER REAL-TIME: BẬT DẤU ! ĐỎ CHI TIẾT TRÊN SIDEBAR & TỰ ĐỘNG CẬP NHẬT TRẠNG THÁI (KHÔNG CẦN F5) -->
+<?php
+$__pusherCfg = file_exists(__DIR__ . '/../../../config/pusherconfig.php') ? require __DIR__ . '/../../../config/pusherconfig.php' : [];
+$__curPage = $page ?? 'dashboard';
+$__curUserId = (int)($_SESSION['user_id'] ?? 0);
+?>
+<script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
+<script>
+(function() {
+    const key = <?= json_encode($__pusherCfg['key'] ?? '') ?>;
+    const cluster = <?= json_encode($__pusherCfg['cluster'] ?? 'ap1') ?>;
+    const curPage = <?= json_encode($__curPage) ?>;
+    const curUserId = <?= json_encode($__curUserId) ?>;
+    if (!key || typeof Pusher === 'undefined') return;
+
+    const showBadge = (id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('d-none');
+    };
+    const isUserBusy = () => {
+        if (document.querySelector('.modal.show')) return true;
+        const active = document.activeElement;
+        if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
+        return false;
+    };
+    const softReloadIfOn = (pages) => {
+        if (pages.includes(curPage) && !isUserBusy()) {
+            setTimeout(() => window.location.reload(), 400);
+        }
+    };
+
+    try {
+        window.__warehousePusher = window.__warehousePusher || new Pusher(key, { cluster: cluster, forceTLS: true });
+        const ch = window.__warehousePusher.channel('warehouse-channel') || window.__warehousePusher.subscribe('warehouse-channel');
+
+        ch.bind('workflow-updated', function(data) {
+            const act = data && data.action ? data.action : '';
+            if (act === 'import_created') {
+                showBadge('nav-badge-owner-imports');
+                softReloadIfOn(['owner_imports', 'accountant_requests']);
+            } else if (act === 'owner_approved' || act === 'owner_rejected' || act === 'import_approved' || act === 'import_rejected') {
+                showBadge('nav-badge-mgr-req');
+                showBadge('nav-badge-acc-docs');
+                showBadge('nav-badge-acc-po');
+                softReloadIfOn(['ticket_create', 'purchase_orders', 'accountant_requests']);
+            } else if (act === 'po_created') {
+                showBadge('nav-badge-acc-tickets');
+                showBadge('nav-badge-acc-imp');
+                showBadge('nav-badge-mgr-list');
+                softReloadIfOn(['purchase_orders', 'ticket_create']);
+            } else if (act === 'import_ticket_created') {
+                showBadge('nav-badge-mgr-list');
+                softReloadIfOn(['ticket_create', 'purchase_orders', 'staff_ticket_history']);
+            } else if (act === 'import_confirmed') {
+                showBadge('nav-badge-acc-docs');
+                showBadge('nav-badge-acc-rec');
+                showBadge('nav-badge-mgr-list');
+                softReloadIfOn(['warehouse_records', 'ticket_create', 'staff_ticket_history']);
+            } else if (act === 'record_created') {
+                showBadge('nav-badge-owner-docs');
+                if (typeof window.updateNotificationBadges === 'function') {
+                    window.updateNotificationBadges();
+                }
+                if (typeof window.loadMyImports === 'function') {
+                    window.loadMyImports();
+                }
+                softReloadIfOn(['warehouse_records', 'purchase_invoices', 'ticket_create', 'staff_ticket_history']);
+            }
+        });
+
+        ch.bind('ticket-status-changed', function() {
+            showBadge('nav-badge-mgr-list');
+            showBadge('nav-badge-acc-tickets');
+            softReloadIfOn(['ticket_create', 'staff_ticket_history']);
+        });
+
+        if (curUserId > 0) {
+            ch.bind('refresh-badge-' + curUserId, function() {
+                if (typeof window.updateNotificationBadges === 'function') {
+                    window.updateNotificationBadges();
+                }
+            });
+        }
+    } catch (e) {}
+})();
+</script>

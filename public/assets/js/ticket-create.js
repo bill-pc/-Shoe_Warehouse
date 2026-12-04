@@ -25,12 +25,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (infoBox) infoBox.innerHTML = '';
 
             newRow.querySelector('input[type="number"]').value = '';
+            let unitCell = newRow.querySelector('.unit-price-cell');
+            if (unitCell) unitCell.textContent = '0 đ';
+            let lineCell = newRow.querySelector('.line-total-cell');
+            if (lineCell) lineCell.textContent = '0 đ';
 
             // Nối dòng mới vào bảng
             tbody.appendChild(newRow);
 
             // Gắn lại sự kiện cho các dropdown của dòng mới
             attachEvents(newRow);
+            recalculateTicketTotals();
         });
     }
 
@@ -164,12 +169,38 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Tính Đơn giá, Thành tiền từng dòng và Tổng tiền cuối bảng
+    function recalculateTicketTotals() {
+        let grandTotal = 0;
+        document.querySelectorAll('#detailTable tbody tr').forEach(row => {
+            const varSelect = row.querySelector('.variant-select');
+            const qtyInput = row.querySelector('input[name="quantity[]"]');
+            const unitCell = row.querySelector('.unit-price-cell');
+            const lineCell = row.querySelector('.line-total-cell');
+
+            let unitPrice = 0;
+            if (varSelect && varSelect.value && varSelect.selectedIndex >= 0) {
+                const opt = varSelect.options[varSelect.selectedIndex];
+                unitPrice = parseFloat(opt?.dataset?.importPrice || '0') || 0;
+            }
+            const qty = qtyInput ? (parseInt(qtyInput.value, 10) || 0) : 0;
+            const lineTotal = unitPrice * qty;
+            grandTotal += lineTotal;
+
+            if (unitCell) unitCell.textContent = unitPrice.toLocaleString('vi-VN') + ' đ';
+            if (lineCell) lineCell.textContent = lineTotal.toLocaleString('vi-VN') + ' đ';
+        });
+        const grandEl = document.getElementById('detailGrandTotal');
+        if (grandEl) grandEl.textContent = grandTotal.toLocaleString('vi-VN') + ' đ';
+    }
+
     // 3. Xử lý AJAX liên hoàn Dropdowns (Hãng -> Mẫu -> Biến thể)
     function attachEvents(row) {
         // Sự kiện Xóa dòng
         row.querySelector('.btn-remove').addEventListener('click', function () {
             if (document.querySelectorAll('#detailTable tbody tr').length > 1) {
                 row.remove();
+                recalculateTicketTotals();
             } else {
                 alert('Phải có ít nhất 1 dòng sản phẩm trong phiếu!');
             }
@@ -182,13 +213,15 @@ document.addEventListener('DOMContentLoaded', function () {
         let infoBox = row.querySelector('.smart-stock-info');
         let imgPreview = row.querySelector('.img-preview'); // Bắt thẻ ảnh
 
-        // Khi chọn Biến thể hoặc thay đổi số lượng -> cập nhật thông tin cảnh báo/đề xuất
+        // Khi chọn Biến thể hoặc thay đổi số lượng -> cập nhật thông tin cảnh báo/đề xuất + tổng tiền
         varSelect.addEventListener('change', function () {
             updateRowSmartStockInfo(row);
+            recalculateTicketTotals();
         });
         if (qtyInput) {
             qtyInput.addEventListener('input', function () {
                 updateRowSmartStockInfo(row);
+                recalculateTicketTotals();
             });
         }
 
@@ -257,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 opt.dataset.targetStock = v.target_stock !== null && v.target_stock !== undefined ? v.target_stock : '';
                                 opt.dataset.suggestedImport = v.suggested_import !== null && v.suggested_import !== undefined ? v.suggested_import : '';
                                 opt.dataset.hasEnoughData = v.has_enough_data ? '1' : '0';
+                                opt.dataset.importPrice = v.import_price ?? 0;
                                 opt.dataset.label = `${v.color} - Size ${v.size}`;
                                 varSelect.appendChild(opt);
                             });
@@ -462,19 +496,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 const statusCell = row.querySelector('.ticket-status-cell');
                 if (statusCell) {
                     let bgClass = 'bg-secondary';
-                    if (data.status === 'PENDING') bgClass = 'bg-warning text-dark';
-                    if (data.status === 'PROCESSING') bgClass = 'bg-info text-dark';
-                    if (data.status === 'PAUSED') bgClass = 'bg-danger';
-                    if (data.status === 'COMPLETED') bgClass = 'bg-success';
-                    if (data.status === 'COMPLETE_DIFF') bgClass = 'bg-danger';
+                    if (data.status === 'Chờ xử lý') bgClass = 'bg-warning text-dark';
+                    if (data.status === 'Đang xử lý') bgClass = 'bg-info text-dark';
+                    if (data.status === 'Tạm ngừng') bgClass = 'bg-danger';
+                    if (data.status === 'Đã hoàn thành') bgClass = 'bg-success';
+                    if (data.status === 'Có sai lệch') bgClass = 'bg-danger';
                     statusCell.innerHTML = `<span class="badge ${bgClass}">${data.status}</span>`;
                 }
 
                 // 2. Cập nhật thời gian hoàn thành (NẾU CÓ)
-                if (['COMPLETED', 'COMPLETE_DIFF'].includes(data.status) && data.completed_at) {
+                if (['Đã hoàn thành', 'Có sai lệch'].includes(data.status) && data.completed_at) {
                     const timeCell = row.querySelector('.ticket-time-cell');
                     if (timeCell) {
-                        let colorClass = data.status === 'COMPLETE_DIFF' ? 'text-danger' : 'text-success';
+                        let colorClass = data.status === 'Có sai lệch' ? 'text-danger' : 'text-success';
                         timeCell.innerHTML = `<span class="${colorClass} fw-bold">${data.completed_at}</span>`;
                     }
                 }
@@ -486,7 +520,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Xác định ô chứa các nút thao tác (ô cuối cùng của hàng)
                 const actionCell = row.cells[row.cells.length - 1];
 
-                if (data.status !== 'PENDING' && data.status !== 'PAUSED') {
+                if (data.status !== 'Chờ xử lý' && data.status !== 'Tạm ngừng') {
                     // Ẩn cả nút chỉ định nhân viên và nút xóa
                     if (btnChange) btnChange.classList.add('d-none');
                     if (formDelete) formDelete.classList.add('d-none');
@@ -503,7 +537,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (btnChange) btnChange.classList.remove('d-none');
 
                     // Chỉ hiện nút xóa khi trạng thái thực sự là PENDING
-                    if (data.status === 'PENDING') {
+                    if (data.status === 'Chờ xử lý') {
                         if (formDelete) formDelete.classList.remove('d-none');
                     } else {
                         if (formDelete) formDelete.classList.add('d-none');

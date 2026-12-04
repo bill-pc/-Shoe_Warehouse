@@ -420,7 +420,16 @@ $allCategories = $cModel->getAll();
                             </tr>
                             <tr>
                                 <th class="ps-3">Quyền hạn</th>
-                                <td><span class="badge "><?= $uData['role'] === 'MANAGER' ? 'QUẢN LÝ KHU VỰC' : 'NHÂN VIÊN KHO' ?></span></td>
+                                <td><span class="badge bg-dark"><?php
+                                    $roleLabels = [
+                                        'ADMIN' => 'QUẢN TRỊ VIÊN',
+                                        'OWNER' => 'CHỦ CỬA HÀNG',
+                                        'ACCOUNTANT' => 'KẾ TOÁN',
+                                        'MANAGER' => 'QUẢN LÝ KHO',
+                                        'STAFF' => 'NHÂN VIÊN KHO',
+                                    ];
+                                    echo $roleLabels[strtoupper($uData['role'] ?? '')] ?? htmlspecialchars($uData['role'] ?? '');
+                                ?></span></td>
                             </tr>
                             <tr>
                                 <th class="ps-3">Số điện thoại liên hệ</th>
@@ -577,7 +586,7 @@ $__highPct = $__rawHigh > 1 ? $__rawHigh : $__rawHigh * 100;
         high_similarity: <?= $__highPct ?>
     };
 </script>
-<script src="assets/js/import.js"></script>
+<script src="assets/js/import.js?v=<?= time() ?>"></script>
 <script src="assets/js/export.js?v=<?= filemtime(__DIR__ . '/../../../public/assets/js/export.js') ?>"></script>
 <script src="assets/js/profile.js"></script>
 <script src="assets/js/topbar.js"></script>

@@ -107,7 +107,7 @@ async function loadMyExportTickets() {
                  onclick="openExportTicket(${t.ticket_id}, '${t.ticket_code}')">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="fw-bold text-info"><i class="fas fa-ticket-alt me-2"></i>${t.ticket_code}</span>
-                    <span class="badge ${t.status === 'PAUSED' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
+                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
                 </div>
             </div>
         `).join('');

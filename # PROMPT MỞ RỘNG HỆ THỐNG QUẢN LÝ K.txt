@@ -1,0 +1,623 @@
+# PROMPT: MỞ RỘNG HỆ THỐNG QUẢN LÝ KHO GIÀY – QUẢN LÝ NHẬP HÀNG, GHI NHẬN CÔNG NỢ VÀ ĐỐI SOÁT CHỨNG TỪ
+
+Tôi đang phát triển dự án **Hệ thống Quản lý kho giày tích hợp AI**, sử dụng PHP MVC, PostgreSQL và Flask AI.
+
+Hãy đọc mã nguồn hiện tại và file `backup.sql` để hiểu cấu trúc database, quy trình nhập kho, phân quyền và các chức năng đang hoạt động trước khi triển khai.
+
+Tôi muốn mở rộng quy trình nhập hàng, bổ sung vai trò OWNER (Chủ cửa hàng) và ACCOUNTANT (Kế toán).
+
+**Lưu ý quan trọng:** Nội dung dưới đây là nghiệp vụ đã được xác định. Hãy triển khai đúng theo mô tả, không tự ý thêm, bớt hoặc thay đổi nghiệp vụ. Chỉ đề xuất bổ sung bảng/cột cần thiết để đáp ứng yêu cầu. Tận dụng tối đa cấu trúc hiện tại và không làm ảnh hưởng các chức năng cũ.
+
+---
+
+## 1. PHÂN QUYỀN NGƯỜI DÙNG
+
+Hệ thống có 5 vai trò:
+
+### ADMIN – Quản trị viên
+- Quản lý tài khoản người dùng.
+- Phân quyền tài khoản.
+- Không tham gia quy trình nhập hàng.
+
+### OWNER – Chủ cửa hàng
+- Theo dõi trạng thái tất cả phiếu nhập.
+- Xem các phiếu nhập do Quản lý tạo.
+- Xem thông tin sản phẩm, mẫu mã, số lượng và nhà cung cấp.
+- Phê duyệt hoặc không phê duyệt phiếu nhập.
+- Đính kèm hóa đơn nhà cung cấp sau khi phê duyệt.
+- Theo dõi tình trạng thanh toán, nhận hàng và đối soát.
+- Tiếp nhận các phiếu có sai lệch để làm việc với nhà cung cấp bên ngoài hệ thống.
+
+### ACCOUNTANT – Kế toán
+
+Có đúng 2 chức năng nghiệp vụ chính:
+
+**1. Ghi nhận công nợ**
+- Xem phiếu nhập sau khi OWNER phê duyệt.
+- Xem hóa đơn nhà cung cấp đính kèm.
+- Lập phiếu chi tiền.
+- Ghi nhận thông tin chuyển khoản và số tiền thực tế đã chi.
+
+**2. Đối soát chứng từ**
+- Xem hóa đơn nhà cung cấp ban đầu.
+- Xem biên bản nhận hàng kho.
+- So sánh mẫu mã và số lượng.
+- Xác nhận kết quả khớp hoặc có sai lệch.
+
+### MANAGER – Quản lý kho
+- Tạo phiếu đề nghị nhập hàng.
+- Nhập mẫu mã, số lượng và tên người bán.
+- Theo dõi phiếu từ khi tạo đến khi trạng thái chuyển thành `Đã nhập`.
+- Phân công nhân viên nhận hàng.
+- Tạo phiếu nhập bổ sung khi có sai lệch.
+
+### STAFF – Nhân viên kho
+- Chỉ nhìn thấy phiếu được chỉ định cho mình.
+- Bắt đầu nhìn thấy phiếu từ trạng thái `Chờ nhập hàng`.
+- Thực hiện nghiệp vụ nhập kho theo quy trình hiện tại.
+- Tiếp tục sử dụng chức năng AI nhận diện sản phẩm.
+- Xác nhận nhập hàng.
+- Chỉ nhìn thấy phiếu đến khi trạng thái chuyển thành `Đã nhập`.
+
+---
+
+## 2. QUY TRÌNH NGHIỆP VỤ NHẬP HÀNG
+
+### Bước 1: MANAGER tạo phiếu đề nghị nhập
+
+Quản lý tạo phiếu nhập với các thông tin:
+- Mã phiếu nhập.
+- Ngày tạo.
+- Người tạo phiếu.
+- Tên người bán/nhà cung cấp.
+- Danh sách mẫu mã sản phẩm.
+- Số lượng dự kiến của từng mẫu mã.
+- Ghi chú.
+
+Trạng thái ban đầu:
+
+`Đề nghị nhập`
+
+OWNER có thể nhìn thấy phiếu ngay sau khi Quản lý tạo.
+
+### Bước 2: OWNER liên hệ nhà cung cấp và phê duyệt
+
+Sau khi nhận được phiếu đề nghị nhập, Chủ cửa hàng xem thông tin và chủ động liên hệ nhà cung cấp.
+
+**Việc liên hệ, thương lượng giá và nhận báo giá được thực hiện bên ngoài hệ thống.**
+
+Nhà cung cấp gửi file báo giá dựa trên mẫu mã và số lượng mà Quản lý đã đề nghị. Đây là file riêng do nhà cung cấp tạo, hệ thống không tự tạo báo giá.
+
+Sau khi thương lượng, OWNER có hai lựa chọn:
+
+**Không duyệt:**
+- Không phê duyệt phiếu nếu giá quá cao hoặc chưa thống nhất được.
+- Phiếu không được chuyển sang kế toán.
+- Giữ lại phiếu để theo dõi và xử lý theo nghiệp vụ hiện tại.
+
+**Duyệt:**
+- OWNER phê duyệt phiếu.
+- Đính kèm file hóa đơn do nhà cung cấp gửi.
+- Ghi nhận người duyệt và thời gian duyệt.
+- Chuyển trạng thái phiếu thành `Đã duyệt`.
+
+Sau khi trạng thái thành `Đã duyệt`, ACCOUNTANT mới nhìn thấy phiếu và hóa đơn đính kèm.
+
+### Bước 3: ACCOUNTANT lập phiếu chi và ghi nhận công nợ
+
+Ngay sau khi OWNER duyệt, kế toán tiến hành tạo Phiếu chi tiền.
+
+Phiếu chi có các trường thông tin:
+
+**Thông tin chung:**
+- Ngày chuyển tiền.
+- Mã giao dịch ngân hàng (số tham chiếu).
+- Tên nhà cung cấp.
+
+**Loại khoản chi:**
+- Chọn mục `Thanh toán cho nhà cung cấp`.
+- Khi chọn loại khoản chi này, hệ thống ghi nhận khoản tiền đã chuyển cho nhà cung cấp.
+- Tại thời điểm này, nhà cung cấp đang có nghĩa vụ giao hàng tương ứng với giá trị đơn hàng đã nhận tiền.
+
+**Số tiền chi thực tế:**
+- Kế toán nhập chính xác số tiền đã chuyển khoản cho nhà cung cấp.
+
+**Ghi chú chứng từ:**
+- Nhập mã đơn đặt hàng hoặc ngày chốt đơn của Quản lý.
+- Mục đích là giúp kế toán truy vết giao dịch khi hàng được giao về kho.
+
+Sau khi kế toán ghi nhận thanh toán:
+- Lưu thông tin phiếu chi.
+- Liên kết phiếu chi với phiếu nhập tương ứng.
+- Trạng thái phiếu nhập chuyển thành `Chờ nhập hàng`.
+
+Không tạo lại dữ liệu số lượng hàng hóa trong phiếu chi vì số lượng đã được quản lý ở phiếu nhập và chi tiết phiếu nhập.
+
+### Bước 4: STAFF nhận hàng và nhập kho
+
+Khi phiếu chuyển sang trạng thái `Chờ nhập hàng`:
+
+- Nhân viên được Quản lý chỉ định mới nhìn thấy phiếu.
+- Nhân viên thực hiện nghiệp vụ nhập kho như chức năng hiện tại.
+- Tiếp tục sử dụng AI nhận diện hình ảnh sản phẩm.
+- Kiểm tra mẫu mã, số lượng thực tế.
+- Sắp xếp sản phẩm vào vị trí kho.
+- Xác nhận hoàn tất nhập hàng.
+
+Sau khi nhân viên xác nhận nhập phiếu xong:
+- Hệ thống cập nhật tồn kho theo số lượng thực nhận.
+- Ghi nhận giao dịch nhập kho.
+- Tạo biên bản nhận hàng kho.
+- Chuyển trạng thái phiếu nhập thành `Đã nhập`.
+
+**Biên bản nhận hàng kho phải lưu được:**
+- Mã biên bản.
+- Tên người lập phiếu.
+- Tên người duyệt.
+- Nhà cung cấp.
+- Tên nhân viên trực tiếp nhận hàng.
+- Ngày nhận hàng.
+- Chi tiết sản phẩm.
+- Mẫu mã/biến thể.
+- Số lượng thực nhận.
+- Ghi chú.
+
+ACCOUNTANT có thể xem biên bản nhận hàng này để thực hiện đối soát.
+
+### Bước 5: ACCOUNTANT đối soát chứng từ
+
+Sau khi phiếu chuyển sang `Đã nhập`, kế toán thực hiện chức năng đối soát.
+
+Kế toán so sánh hai nguồn dữ liệu:
+
+1. Hóa đơn nhà cung cấp đã gửi ban đầu và OWNER đính kèm khi duyệt.
+2. Biên bản nhận hàng kho được tạo sau khi nhân viên xác nhận nhập hàng.
+
+Nội dung đối chiếu:
+- Mẫu mã sản phẩm.
+- Số lượng trên hóa đơn.
+- Số lượng thực nhận trong biên bản nhận hàng.
+
+Kế toán có hai lựa chọn:
+
+**Trường hợp 1: Khớp**
+- Chọn kết quả `Khớp`.
+- Nhấn xác nhận.
+- Hệ thống chuyển trạng thái phiếu nhập thành `Đã hoàn thành`.
+
+**Trường hợp 2: Có sai lệch**
+- Chọn kết quả `Có sai lệch`.
+- Nhấn xác nhận.
+- Hệ thống chuyển trạng thái phiếu thành `Có sai lệch`.
+- Phiếu được gửi về OWNER để Chủ cửa hàng làm việc với nhà cung cấp bên ngoài hệ thống.
+
+Việc đối soát phải so sánh theo từng mẫu mã/biến thể và số lượng, không chỉ so sánh tổng số lượng.
+
+---
+
+## 3. NGHIỆP VỤ TẠO PHIẾU NHẬP BỔ SUNG KHI CÓ SAI LỆCH
+
+Khi phiếu nhập có trạng thái `Có sai lệch`, tại màn hình chi tiết phiếu nhập phải xuất hiện nút:
+
+**Tạo phiếu nhập bù**
+
+Khi nhà cung cấp xác nhận sẽ gửi bổ sung hàng còn thiếu, Quản lý hoặc Kế toán có thể tạo phiếu nhập bù ngay từ phiếu gốc đang có sai lệch.
+
+### 3.1. Kế thừa phiếu gốc
+
+Phiếu nhập bù phải:
+- Có mã phiếu mới.
+- Lưu `parent_ticket_id` hoặc trường tham chiếu tương ứng để liên kết với phiếu gốc.
+- Kế thừa tên nhà cung cấp.
+- Kế thừa thông tin sản phẩm và các biến thể còn thiếu.
+- Liên kết với hóa đơn gốc.
+- Liên kết với phiếu chi tiền ban đầu.
+- Không yêu cầu thanh toán lần thứ hai.
+
+Giá trị thanh toán của phiếu nhập bù mặc định là:
+
+`0 đồng`
+
+Vì hàng hóa đã được thanh toán trong đợt đầu.
+
+Không tạo phiếu chi mới cho phiếu nhập bù.
+
+### 3.2. Tự động tính số lượng cần nhập bù
+
+Hệ thống tự động tính số lượng còn thiếu dựa trên:
+
+`Số lượng cần nhập bù = Số lượng trên hóa đơn gốc - Tổng số lượng thực nhận hợp lệ của các đợt trước`
+
+Ví dụ:
+
+Hóa đơn ban đầu:
+- Mẫu A: 50 đôi.
+- Mẫu B: 50 đôi.
+
+Đợt 1 thực nhận:
+- Mẫu A: 50 đôi.
+- Mẫu B: 40 đôi.
+
+Hệ thống xác định:
+- Mẫu A: Không cần nhập bù.
+- Mẫu B: Còn thiếu 10 đôi.
+
+Phiếu nhập bù chỉ được tự động lấy 10 đôi mẫu B.
+
+Không được lấy lại toàn bộ số lượng trên hóa đơn gốc.
+
+### 3.3. Phân công nhân viên nhận hàng linh hoạt
+
+Nhân viên nhận hàng đợt 2 không bắt buộc phải là nhân viên nhận hàng đợt 1.
+
+Khi tạo hoặc phân công phiếu nhập bù:
+- Cho phép chọn nhân viên đang hoạt động.
+- Không khóa nhân viên nhận hàng theo phiếu gốc.
+- Mỗi đợt nhận hàng lưu riêng người trực tiếp thực hiện.
+
+Ví dụ:
+- Biên bản nhận hàng đợt 1: Nhân viên A.
+- Biên bản nhận hàng đợt 2: Nhân viên B.
+
+Cả hai biên bản đều liên kết với phiếu nhập gốc nhưng lưu nhân viên phụ trách riêng biệt.
+
+Nếu nhân viên A nghỉ việc hoặc tài khoản bị khóa, dữ liệu lịch sử của A vẫn phải được giữ nguyên. Quản lý có thể phân công nhân viên khác cho đợt nhận tiếp theo.
+
+### 3.4. Đối soát phiếu gốc và phiếu nhập bù
+
+Khi Kế toán mở phiếu gốc, hệ thống phải hiển thị toàn bộ lịch sử liên quan:
+
+- Hóa đơn nhà cung cấp.
+- Phiếu chi tiền.
+- Biên bản nhận hàng đợt 1.
+- Phiếu nhập bù đợt 2.
+- Biên bản nhận hàng đợt 2.
+- Người thực hiện từng đợt.
+- Số lượng đã nhận từng đợt.
+
+Kế toán thực hiện đối soát dựa trên tổng số lượng thực nhận của tất cả các đợt với hóa đơn gốc.
+
+Ví dụ:
+
+| Chứng từ | Người thực hiện | Số lượng |
+|---|---|---:|
+| Hóa đơn nhà cung cấp | OWNER đính kèm | 100 đôi |
+| Biên bản nhận hàng đợt 1 | Nhân viên A | 90 đôi |
+| Biên bản nhận hàng đợt 2 | Nhân viên B | 10 đôi |
+| Tổng thực nhận | | 100 đôi |
+
+Khi tổng số lượng theo từng mẫu mã khớp với hóa đơn gốc:
+- Kế toán xác nhận đối soát.
+- Phiếu gốc chuyển thành `Đã hoàn thành`.
+- Phiếu nhập bù liên quan cũng chuyển thành `Đã hoàn thành`.
+
+Nếu vẫn còn sai lệch, không được tự động hoàn thành phiếu.
+
+---
+
+## 4. PHẠM VI HIỂN THỊ PHIẾU THEO TỪNG VAI TRÒ
+
+Phải triển khai chính xác phạm vi hiển thị sau:
+
+| Vai trò | Phạm vi nhìn thấy phiếu |
+|---|---|
+| OWNER | Nhìn thấy phiếu từ khi Quản lý tạo đến khi hoàn thành, bao gồm trạng thái sai lệch |
+| ACCOUNTANT | Chỉ nhìn thấy phiếu sau khi OWNER duyệt; thực hiện ghi nhận công nợ và đối soát chứng từ |
+| MANAGER | Nhìn thấy phiếu từ khi tạo đến khi trạng thái chuyển thành `Đã nhập` |
+| STAFF | Chỉ nhìn thấy phiếu được chỉ định cho mình, từ trạng thái `Chờ nhập hàng` đến `Đã nhập` |
+| ADMIN | Quản lý tài khoản và phân quyền |
+
+Đảm bảo phân quyền ở cả giao diện và backend.
+
+---
+
+## 5. CÁC TRẠNG THÁI PHIẾU NHẬP
+
+Sử dụng các trạng thái tiếng Việt theo đúng nghiệp vụ:
+
+1. `Đề nghị nhập`
+2. `Đã duyệt`
+3. `Chờ nhập hàng`
+4. `Đã nhập`
+5. `Có sai lệch`
+6. `Đã hoàn thành`
+
+Đối với trường hợp OWNER không duyệt, cần có trạng thái thể hiện phiếu không được duyệt, không chuyển phiếu sang kế toán.
+
+Không tự ý bổ sung các trạng thái nghiệp vụ khác nếu không cần thiết cho luồng đã mô tả.
+
+Trạng thái phải được cập nhật đúng theo hành động:
+- Quản lý tạo phiếu: `Đề nghị nhập`.
+- OWNER duyệt: `Đã duyệt`.
+- Kế toán ghi nhận thanh toán: `Chờ nhập hàng`.
+- Nhân viên xác nhận nhập kho: `Đã nhập`.
+- Kế toán xác nhận sai lệch: `Có sai lệch`.
+- Kế toán xác nhận khớp: `Đã hoàn thành`.
+
+Phiếu nhập bù phải được liên kết với phiếu gốc và tuân theo quy trình nhận hàng tương ứng.
+
+---
+
+## 6. YÊU CẦU THIẾT KẾ DATABASE
+
+Trước khi tạo bảng hoặc thêm cột, hãy kiểm tra database hiện tại và đối chiếu với mã nguồn đang sử dụng.
+
+Các bảng hiện có cần ưu tiên tái sử dụng:
+- `users`
+- `tickets`
+- `ticket_details`
+- `ticket_import_temp`
+- `transactions`
+- `system_audit_logs`
+- `product_variants`
+- Các bảng liên quan đến sản phẩm và vị trí kho.
+
+Chỉ bổ sung bảng hoặc cột khi cấu trúc hiện tại chưa đáp ứng được nghiệp vụ. Không tạo dữ liệu trùng lặp và không làm ảnh hưởng các chức năng cũ.
+
+### 6.1. Các bảng mới dự kiến
+
+**1. `documents` – Quản lý file chứng từ**
+
+Dùng để lưu trữ và quản lý tập trung các file chứng từ liên quan đến quy trình nhập hàng.
+
+Các trường dự kiến:
+
+| Trường | Mục đích |
+|---|---|
+| `document_id` | Khóa chính |
+| `ticket_id` | Phiếu nhập liên quan |
+| `document_type` | Loại chứng từ |
+| `document_code` | Mã chứng từ |
+| `file_name` | Tên file |
+| `file_path` | Đường dẫn lưu file |
+| `uploaded_by` | Người tải lên |
+| `uploaded_at` | Thời điểm tải lên |
+| `note` | Ghi chú |
+
+Các giá trị `document_type` dự kiến:
+- `HOA_DON_NHAP_HANG`: Hóa đơn nhà cung cấp.
+- `CHUNG_TU_THANH_TOAN`: Chứng từ chuyển khoản hoặc thanh toán.
+- `BIEN_BAN_NHAN_HANG`: Biên bản nhận hàng.
+- Các chứng từ liên quan khác nếu thực sự cần thiết.
+
+Nguyên tắc:
+- Một phiếu nhập có thể có nhiều chứng từ.
+- Mỗi file chứng từ được lưu thành một bản ghi riêng.
+- OWNER đính kèm hóa đơn nhà cung cấp sau khi phê duyệt phiếu.
+- ACCOUNTANT có thể đính kèm chứng từ chuyển khoản khi lập phiếu chi.
+- Không lưu số tiền, ngày chuyển khoản hoặc thông tin nghiệp vụ thanh toán trong bảng này.
+- Không lưu số lượng sản phẩm trong bảng `documents`.
+- Thông tin thanh toán được quản lý riêng trong `payment_records`.
+
+**2. `payment_records` – Quản lý phiếu chi và thông tin thanh toán**
+
+Dùng để lưu thông tin nghiệp vụ thanh toán do ACCOUNTANT thực hiện.
+
+Các trường dự kiến:
+
+| Trường | Mục đích |
+|---|---|
+| `payment_id` | Khóa chính |
+| `ticket_id` | Phiếu nhập liên quan |
+| `payment_code` | Mã phiếu chi |
+| `payment_date` | Ngày chuyển tiền |
+| `supplier_name` | Tên nhà cung cấp |
+| `payment_type` | Loại khoản chi |
+| `amount` | Số tiền thực tế đã chuyển |
+| `bank_reference` | Mã giao dịch ngân hàng |
+| `created_by` | Kế toán lập phiếu chi |
+| `created_at` | Thời điểm lập phiếu |
+| `note` | Ghi chú |
+
+Nguyên tắc:
+- ACCOUNTANT lập phiếu chi sau khi OWNER phê duyệt phiếu nhập.
+- `payment_type` sử dụng giá trị `Thanh toán cho nhà cung cấp`.
+- `amount` lưu số tiền thực tế đã chuyển.
+- Mỗi lần thanh toán được lưu thành một bản ghi riêng.
+- Một phiếu nhập có thể liên kết với một hoặc nhiều bản ghi thanh toán nếu phát sinh nhiều lần chuyển tiền.
+- Không lưu số lượng sản phẩm trong bảng này.
+- Không lưu đường dẫn file trong bảng này; file chứng từ thanh toán được quản lý tại `documents`.
+- Khi lập phiếu chi, hệ thống liên kết bản ghi thanh toán với phiếu nhập tương ứng.
+- Phiếu nhập bù không tạo bản ghi thanh toán mới và không phát sinh thanh toán lần thứ hai.
+- Khi tạo phiếu nhập bù, thông tin thanh toán được truy xuất từ phiếu nhập gốc.
+
+**3. `receipt_records` – Quản lý từng đợt nhận hàng**
+
+Dùng để lưu thông tin chung của từng biên bản nhận hàng.
+
+Các trường dự kiến:
+
+| Trường | Mục đích |
+|---|---|
+| `receipt_id` | Khóa chính |
+| `ticket_id` | Phiếu nhập liên quan |
+| `receipt_code` | Mã biên bản nhận hàng |
+| `receipt_date` | Ngày nhận hàng |
+| `created_by` | Người lập biên bản |
+| `approved_by` | Người duyệt biên bản |
+| `staff_id` | Nhân viên trực tiếp nhận hàng |
+| `status` | Trạng thái biên bản |
+| `confirmed_at` | Thời điểm xác nhận |
+| `note` | Ghi chú |
+
+Nguyên tắc:
+- Một phiếu nhập có thể có nhiều biên bản nhận hàng.
+- Mỗi đợt nhận hàng phải có biên bản riêng.
+- Mỗi biên bản lưu riêng nhân viên trực tiếp thực hiện.
+- Không bắt buộc nhân viên nhận hàng ở các đợt phải giống nhau.
+- Lưu ID người lập, người duyệt và nhân viên nhận hàng để truy xuất thông tin từ `users`.
+- Không xóa thông tin lịch sử khi tài khoản nhân viên bị khóa hoặc ngừng hoạt động.
+
+**4. `receipt_details` – Chi tiết từng đợt nhận hàng**
+
+Dùng để lưu số lượng thực nhận theo từng mẫu mã/biến thể trong mỗi biên bản.
+
+Các trường dự kiến:
+
+| Trường | Mục đích |
+|---|---|
+| `receipt_detail_id` | Khóa chính |
+| `receipt_id` | Biên bản nhận hàng liên quan |
+| `variant_id` | Biến thể sản phẩm |
+| `actual_qty` | Số lượng thực nhận |
+| `note` | Ghi chú |
+
+Nguyên tắc:
+- Một biên bản nhận hàng có thể có nhiều dòng chi tiết.
+- Mỗi dòng lưu biến thể và số lượng thực nhận tương ứng.
+- Không lưu lặp `expected_qty` nếu số lượng dự kiến đã có trong `ticket_details`.
+- Dữ liệu thực nhận của từng đợt phải được lưu riêng, không ghi đè dữ liệu của đợt trước.
+- Số lượng thực nhận hợp lệ được dùng để cập nhật tồn kho và phục vụ đối soát.
+- Khi tạo phiếu nhập bù, hệ thống tổng hợp số lượng thực nhận từ các biên bản trước đó theo từng `variant_id`.
+
+### 6.2. Các bảng hiện có cần điều chỉnh
+
+**1. `users`**
+
+- Bổ sung hai vai trò `OWNER` và `ACCOUNTANT` vào cơ chế phân quyền hiện tại.
+- Giữ nguyên các vai trò cũ `ADMIN`, `MANAGER`, `STAFF`.
+- Không làm thay đổi tài khoản và dữ liệu người dùng hiện có.
+
+**2. `tickets`**
+
+Kiểm tra và bổ sung các trường nếu chưa tồn tại:
+
+| Trường | Mục đích |
+|---|---|
+| `supplier_name` | Tên nhà cung cấp |
+| `parent_ticket_id` | Liên kết phiếu nhập bù với phiếu gốc |
+| `approved_by` | Người phê duyệt phiếu |
+| `approved_at` | Thời điểm phê duyệt |
+| `note` | Ghi chú phiếu nhập |
+
+Các nguyên tắc:
+- Phiếu nhập gốc có `parent_ticket_id = NULL`.
+- Phiếu nhập bù lưu `parent_ticket_id` tham chiếu đến phiếu gốc.
+- Phiếu nhập bù kế thừa nhà cung cấp và liên kết được với hóa đơn, phiếu chi của phiếu gốc.
+- Không tạo phiếu chi mới cho phiếu nhập bù.
+- Không sao chép hoặc tạo thanh toán trùng lặp.
+- Kiểm tra và điều chỉnh cơ chế lưu trạng thái để đáp ứng các trạng thái tiếng Việt trong nghiệp vụ.
+- Khi điều chỉnh CHECK constraint hoặc dữ liệu trạng thái, phải có phương án migration bảo toàn dữ liệu lịch sử.
+
+**3. `ticket_details`**
+
+Tiếp tục sử dụng để lưu:
+- Phiếu nhập liên quan.
+- Biến thể sản phẩm.
+- Số lượng dự kiến của từng biến thể.
+
+Đây là nguồn dữ liệu số lượng đặt hàng ban đầu để đối chiếu với tổng số lượng thực nhận.
+
+Không tạo thêm bảng khác để lưu trùng số lượng dự kiến nếu `ticket_details` đã đáp ứng.
+
+**4. `ticket_import_temp`**
+
+Ưu tiên giữ nguyên chức năng hiện tại phục vụ quy trình nhập kho và AI nhận diện sản phẩm.
+
+- Không tự ý thay đổi hoặc loại bỏ các trường đang được chức năng AI sử dụng.
+- Kiểm tra cách dữ liệu từ bảng này được xác nhận và cập nhật tồn kho.
+- Nếu cần liên kết dữ liệu xử lý AI với từng đợt nhận hàng, chỉ bổ sung khóa ngoại phù hợp sau khi kiểm tra mã nguồn.
+- Không sử dụng dữ liệu tạm để thay thế lịch sử nhận hàng đã xác nhận trong `receipt_records` và `receipt_details`.
+
+**5. `transactions`**
+
+Tiếp tục sử dụng để ghi nhận các giao dịch nhập kho và xuất kho theo cơ chế hiện tại.
+
+- Khi xác nhận nhận hàng, ghi nhận giao dịch nhập kho theo số lượng thực nhận hợp lệ.
+- Không tạo giao dịch nhập kho trùng khi xử lý phiếu nhập bù.
+- Đảm bảo dữ liệu giao dịch có thể truy xuất về phiếu nhập và đợt nhận hàng tương ứng nếu cấu trúc hiện tại cho phép.
+
+**6. `system_audit_logs`**
+
+Tiếp tục sử dụng để ghi nhận các thao tác thay đổi dữ liệu theo cơ chế hiện tại.
+
+Kiểm tra các thao tác quan trọng như:
+- OWNER phê duyệt phiếu.
+- ACCOUNTANT lập phiếu chi.
+- STAFF xác nhận nhận hàng.
+- ACCOUNTANT xác nhận đối soát.
+- Tạo phiếu nhập bù.
+
+Không tạo thêm bảng nhật ký nếu cơ chế audit hiện tại đã đáp ứng yêu cầu.
+
+### 6.3. Bảng đối soát
+
+Chỉ tạo bảng riêng nếu cấu trúc hiện tại chưa đáp ứng được việc lưu kết quả đối soát.
+
+Nếu cần tạo, bảng phải lưu được:
+- Phiếu nhập được đối soát.
+- Người thực hiện đối soát.
+- Kết quả `Khớp` hoặc `Có sai lệch`.
+- Thời gian xác nhận.
+- Ghi chú.
+
+Không tạo bảng đối soát chỉ để lưu lại những dữ liệu đã có thể quản lý đầy đủ bằng cấu trúc hiện tại.
+
+### 6.4. Nguyên tắc liên kết và quản lý dữ liệu
+
+- `tickets`: Quản lý phiếu nhập gốc và phiếu nhập bù.
+- `ticket_details`: Lưu số lượng dự kiến theo từng biến thể.
+- `documents`: Lưu file hóa đơn, chứng từ thanh toán, biên bản nhận hàng và các file chứng từ liên quan.
+- `payment_records`: Lưu nghiệp vụ phiếu chi và thông tin thanh toán.
+- `receipt_records`: Lưu thông tin từng đợt nhận hàng.
+- `receipt_details`: Lưu số lượng thực nhận theo từng biến thể trong từng đợt.
+- `ticket_import_temp`: Tiếp tục phục vụ quy trình xử lý nhập kho và AI hiện tại.
+- `transactions`: Ghi nhận biến động tồn kho.
+- `system_audit_logs`: Lưu nhật ký thao tác.
+
+Đối với phiếu nhập bù:
+- Phiếu nhập bù liên kết với phiếu gốc thông qua `parent_ticket_id`.
+- Hóa đơn và phiếu chi được quản lý tại phiếu gốc.
+- Phiếu nhập bù tham chiếu đến chứng từ và thông tin thanh toán của phiếu gốc, không tạo bản sao chứng từ và không tạo thanh toán mới.
+- Số lượng cần nhập bù được tính theo từng biến thể:
+
+`Số lượng cần nhập bù = Số lượng trên hóa đơn gốc - Tổng số lượng thực nhận hợp lệ của các đợt trước`
+
+- Mỗi đợt nhận hàng phải có dữ liệu riêng để lưu lịch sử và nhân viên thực hiện.
+- Khi đối soát phiếu gốc, phải tổng hợp tất cả biên bản nhận hàng thuộc phiếu gốc và các phiếu nhập bù liên quan.
+
+### 6.5. Nguyên tắc khi thay đổi database
+
+- Sử dụng hai bảng riêng `documents` và `payment_records`, không gộp thông tin nghiệp vụ thanh toán vào `documents`.
+- Không tạo bảng nhà cung cấp riêng.
+- Không tạo bảng báo giá.
+- Không tạo thêm bảng thanh toán khác trùng chức năng với `payment_records`.
+- Không lưu trùng số lượng dự kiến đã có trong `ticket_details`.
+- Không ghi đè số lượng thực nhận của các đợt trước.
+- Không xóa hoặc làm mất dữ liệu lịch sử.
+- Không tự ý thay đổi cấu trúc các bảng đang được chức năng AI và nhập kho hiện tại sử dụng nếu chưa xác định ảnh hưởng.
+- Trước khi thêm cột hoặc bảng, phải kiểm tra khóa chính, khóa ngoại, CHECK constraint, trigger, index và các Stored Procedure hoặc truy vấn liên quan.
+- Phải giải thích rõ mục đích của từng thay đổi database trước khi thực hiện.
+
+---
+
+## 7. YÊU CẦU TRIỂN KHAI
+
+Hãy triển khai theo thứ tự:
+
+1. Đọc cấu trúc dự án và database hiện tại.
+2. Phân tích các bảng, cột, khóa ngoại, trigger và chức năng đang sử dụng.
+3. Xác định chính xác các thay đổi cần thiết để đáp ứng nghiệp vụ.
+4. Tạo SQL migration an toàn, không xóa dữ liệu hiện có.
+5. Cập nhật phân quyền OWNER và ACCOUNTANT.
+6. Xây dựng giao diện và backend cho quy trình của từng vai trò.
+7. Tích hợp với chức năng nhập kho và AI nhận diện hiện tại.
+8. Xây dựng chức năng tạo phiếu nhập bù và liên kết phiếu cha – con.
+9. Kiểm thử toàn bộ quy trình từ lúc tạo phiếu đến khi hoàn thành đối soát.
+
+### Các trường hợp bắt buộc kiểm thử
+
+- Quản lý tạo phiếu và OWNER nhìn thấy.
+- OWNER duyệt và đính kèm hóa đơn.
+- Kế toán chỉ nhìn thấy phiếu sau khi được duyệt.
+- Kế toán lập phiếu chi và ghi nhận thanh toán.
+- Nhân viên được chỉ định nhìn thấy phiếu chờ nhập hàng.
+- Nhân viên nhập kho và hệ thống tạo biên bản nhận hàng.
+- Kế toán xem biên bản và đối soát khớp.
+- Kế toán xác nhận sai lệch và OWNER nhìn thấy phiếu.
+- Tạo phiếu nhập bù với số lượng thiếu được tính tự động.
+- Phân công nhân viên khác cho đợt nhận hàng tiếp theo.
+- Tổng hợp nhiều biên bản nhận hàng để đối soát với hóa đơn gốc.
+- Khi khớp hoàn toàn, phiếu gốc và phiếu nhập bù chuyển thành `Đã hoàn thành`.
+
+**Yêu cầu cuối cùng:** Hãy bám sát nghiệp vụ được mô tả. Không tự ý thêm chức năng, thay đổi vai trò, thay đổi thứ tự quy trình hoặc phát sinh nghiệp vụ kế toán ngoài phạm vi hai chức năng chính: ghi nhận công nợ và đối soát chứng từ. Nếu cần thay đổi database, phải giải thích rõ vì sao trước khi thực hiện.

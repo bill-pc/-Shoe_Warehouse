@@ -25,10 +25,10 @@ $tickets = $tickets ?? [];
 
             <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
                 <option value="">Tất cả trạng thái</option>
-                <option value="PENDING" <?= $filter_status === 'PENDING' ? 'selected' : '' ?>>Chờ xử lý</option>
-                <option value="PROCESSING" <?= $filter_status === 'PROCESSING' ? 'selected' : '' ?>>Đang thực hiện</option>
-                <option value="PAUSED" <?= $filter_status === 'PAUSED' ? 'selected' : '' ?>>Tạm dừng</option>
-                <option value="COMPLETED" <?= $filter_status === 'COMPLETED' ? 'selected' : '' ?>>Đã hoàn tất</option>
+                <option value="Chờ xử lý" <?= $filter_status === 'Chờ xử lý' ? 'selected' : '' ?>>Chờ xử lý</option>
+                <option value="Đang xử lý" <?= $filter_status === 'Đang xử lý' ? 'selected' : '' ?>>Đang thực hiện</option>
+                <option value="Tạm ngừng" <?= $filter_status === 'Tạm ngừng' ? 'selected' : '' ?>>Tạm dừng</option>
+                <option value="Đã hoàn thành" <?= $filter_status === 'Đã hoàn thành' ? 'selected' : '' ?>>Đã hoàn tất</option>
             </select>
 
             <input type="date" name="start_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($start_date) ?>" title="Từ ngày">
@@ -69,16 +69,16 @@ $tickets = $tickets ?? [];
                                     <td>
                                         <?php
                                         $statusClass = [
-                                            'PENDING' => 'bg-secondary',
-                                            'PROCESSING' => 'bg-warning text-dark',
-                                            'PAUSED' => 'bg-danger',
-                                            'COMPLETED' => 'bg-success'
+                                            'Chờ xử lý' => 'bg-secondary',
+                                            'Đang xử lý' => 'bg-warning text-dark',
+                                            'Tạm ngừng' => 'bg-danger',
+                                            'Đã hoàn thành' => 'bg-success'
                                         ];
                                         $statusText = [
-                                            'PENDING' => 'Chờ xử lý',
-                                            'PROCESSING' => 'Đang làm',
-                                            'PAUSED' => 'Tạm dừng',
-                                            'COMPLETED' => 'Hoàn tất'
+                                            'Chờ xử lý' => 'Chờ xử lý',
+                                            'Đang xử lý' => 'Đang làm',
+                                            'Tạm ngừng' => 'Tạm dừng',
+                                            'Đã hoàn thành' => 'Hoàn tất'
                                         ];
                                         $badgeClass = $statusClass[$t['status']] ?? 'bg-dark';
                                         $label = $statusText[$t['status']] ?? $t['status'];

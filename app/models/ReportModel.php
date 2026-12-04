@@ -516,7 +516,7 @@ class ReportModel
                         END
                     ) AS stock_before,
                     COALESCE(u.full_name, 'N/A') AS staff_name,
-                    COALESCE(tk.status, 'COMPLETED') AS ticket_status
+                    COALESCE(tk.status, 'Đã hoàn thành') AS ticket_status
                 FROM tx_running tx
                 JOIN product_variants pv ON tx.variant_id = pv.variant_id
                 JOIN products p ON pv.product_id = p.product_id
@@ -635,8 +635,8 @@ class ReportModel
                 LEFT JOIN (
                     SELECT
                         staff_id,
-                        COUNT(*) FILTER (WHERE ticket_type = 'IMPORT' AND status IN ('COMPLETED', 'COMPLETE_DIFF')) AS import_tickets,
-                        COUNT(*) FILTER (WHERE ticket_type = 'EXPORT' AND status IN ('COMPLETED', 'COMPLETE_DIFF')) AS export_tickets
+                        COUNT(*) FILTER (WHERE ticket_type = 'IMPORT' AND status IN ('Đã hoàn thành', 'Có sai lệch')) AS import_tickets,
+                        COUNT(*) FILTER (WHERE ticket_type = 'EXPORT' AND status IN ('Đã hoàn thành', 'Có sai lệch')) AS export_tickets
                     FROM tickets
                     WHERE is_deleted = false
                     GROUP BY staff_id
@@ -787,5 +787,71 @@ class ReportModel
                 WHERE DATE(created_at) = CURRENT_DATE";
         $res = pg_query($this->conn, $sql);
         return pg_fetch_assoc($res) ?: ['total_import' => 0, 'total_export' => 0, 'total_transactions' => 0];
+    }
+
+    /**
+     * THỐNG KÊ TÀI CHÍNH KHO: Giá trị tồn kho, giá trị nhập/xuất trong giai đoạn, biên bản nhập đủ/lệch
+     */
+    public function getFinancialStats(string $startDate, string $endDate): array
+    {
+        $rStock = pg_query($this->conn, "SELECT COALESCE(SUM(stock * COALESCE(import_price, 0)), 0) AS val FROM product_variants WHERE is_deleted = false");
+        $stockValue = $rStock ? (float)pg_fetch_result($rStock, 0, 'val') : 0;
+
+        $rTx = pg_query_params(
+            $this->conn,
+            "SELECT
+                COALESCE(SUM(CASE WHEN tr.transaction_type = 'IMPORT' THEN tr.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_val,
+                COALESCE(SUM(CASE WHEN tr.transaction_type = 'EXPORT' THEN tr.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS export_val
+             FROM transactions tr
+             JOIN product_variants pv ON tr.variant_id = pv.variant_id
+             WHERE DATE(tr.created_at) BETWEEN $1 AND $2",
+            [$startDate, $endDate]
+        );
+        $txRow = $rTx ? pg_fetch_assoc($rTx) : ['import_val' => 0, 'export_val' => 0];
+
+        $rRec = pg_query_params(
+            $this->conn,
+            "SELECT
+                COUNT(DISTINCT wr.record_id) AS total_records,
+                COUNT(DISTINCT CASE WHEN EXISTS (
+                    SELECT 1 FROM warehouse_record_details d WHERE d.record_id = wr.record_id AND d.actual_qty <> d.expected_qty
+                ) THEN wr.record_id END) AS diff_records
+             FROM warehouse_records wr
+             WHERE wr.record_type = 'IMPORT' AND DATE(wr.confirmed_at) BETWEEN $1 AND $2",
+            [$startDate, $endDate]
+        );
+        $recRow = $rRec ? pg_fetch_assoc($rRec) : ['total_records' => 0, 'diff_records' => 0];
+
+        return [
+            'total_stock_value'   => $stockValue,
+            'period_import_value' => (float)($txRow['import_val'] ?? 0),
+            'period_export_value' => (float)($txRow['export_val'] ?? 0),
+            'total_records'       => (int)($recRow['total_records'] ?? 0),
+            'diff_records'        => (int)($recRow['diff_records'] ?? 0),
+        ];
+    }
+
+    /**
+     * THỐNG KÊ GIÁ TRỊ NHẬP HÀNG THEO NHÀ CUNG CẤP (dựa trên Biên bản nhập kho thực tế)
+     */
+    public function getSupplierImportStats(string $startDate, string $endDate): array
+    {
+        $sql = "SELECT
+                    COALESCE(NULLIF(t.supplier_name, ''), 'Chưa rõ NCC') AS supplier_name,
+                    COUNT(DISTINCT wr.record_id) AS record_count,
+                    COALESCE(SUM(wrd.expected_qty), 0) AS total_expected,
+                    COALESCE(SUM(wrd.actual_qty), 0) AS total_actual,
+                    COALESCE(SUM(wrd.actual_qty * COALESCE(pv.import_price, 0)), 0) AS total_value
+                FROM warehouse_records wr
+                JOIN tickets t ON wr.ticket_id = t.ticket_id
+                JOIN warehouse_record_details wrd ON wr.record_id = wrd.record_id
+                JOIN product_variants pv ON wrd.variant_id = pv.variant_id
+                WHERE wr.record_type = 'IMPORT'
+                  AND t.is_deleted = false
+                  AND DATE(wr.confirmed_at) BETWEEN $1 AND $2
+                GROUP BY COALESCE(NULLIF(t.supplier_name, ''), 'Chưa rõ NCC')
+                ORDER BY total_value DESC";
+        $res = pg_query_params($this->conn, $sql, [$startDate, $endDate]);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 }

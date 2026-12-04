@@ -3,6 +3,8 @@
 // Tự động khai báo dự phòng để IDE hết báo đỏ/báo lỗi Undefined Variable
 $filter = $filter ?? ['start' => date('Y-m-d'), 'end' => date('Y-m-d'), 'period' => 'day'];
 $all_stats = $all_stats ?? ['total_stock' => 0, 'period_imports' => 0, 'period_exports' => 0, 'shortage_count' => 0];
+$financial_stats = $financial_stats ?? ['total_stock_value' => 0, 'period_import_value' => 0, 'period_export_value' => 0, 'total_records' => 0, 'diff_records' => 0];
+$supplier_stats = $supplier_stats ?? [];
 $staff_perf = $staff_perf ?? [];
 $variant_flow = $variant_flow ?? [];
 $top_5_days = $top_5_days ?? [];
@@ -67,6 +69,91 @@ $summary_data = $summary_data ?? [];
                 <div class="stat-label">Cảnh báo nhập hàng</div>
                 <div class="stat-value text-danger"><?= $all_stats['shortage_count'] ?></div>
             </div>
+        </div>
+    </div>
+
+    <!-- HÀNG KPI TÀI CHÍNH & BIÊN BẢN NHẬP -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card-custom border-left-primary h-100 mb-0">
+                <div class="stat-label">Giá trị tồn kho hiện tại</div>
+                <div class="stat-value text-dark fs-4"><?= number_format((float)$financial_stats['total_stock_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-success h-100 mb-0">
+                <div class="stat-label">Giá trị nhập kho (Giai đoạn)</div>
+                <div class="stat-value text-success fs-4"><?= number_format((float)$financial_stats['period_import_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-danger h-100 mb-0">
+                <div class="stat-label">Giá trị xuất kho (Giá vốn)</div>
+                <div class="stat-value text-danger fs-4"><?= number_format((float)$financial_stats['period_export_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-warning h-100 mb-0">
+                <div class="stat-label">Biên bản nhập (Tổng / Lệch)</div>
+                <div class="stat-value text-dark fs-4">
+                    <?= (int)$financial_stats['total_records'] ?> / <span class="text-danger"><?= (int)$financial_stats['diff_records'] ?></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BẢNG THỐNG KÊ GIÁ TRỊ NHẬP HÀNG THEO NHÀ CUNG CẤP -->
+    <div class="card-custom mb-4">
+        <h6 class="section-title">Thống Kê Giá Trị Nhập Hàng Theo Nhà Cung Cấp</h6>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-start">Nhà cung cấp</th>
+                        <th>Số biên bản nhập</th>
+                        <th>SL yêu cầu</th>
+                        <th>SL thực nhập</th>
+                        <th>Chênh lệch</th>
+                        <th class="text-end">Tổng giá trị nhập</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($supplier_stats)): ?>
+                        <tr><td colspan="6" class="py-3 text-muted">Chưa có biên bản nhập kho nào trong giai đoạn này.</td></tr>
+                    <?php else:
+                        $totSupExp = 0; $totSupAct = 0; $totSupVal = 0;
+                        foreach ($supplier_stats as $sup):
+                            $exp = (int)$sup['total_expected'];
+                            $act = (int)$sup['total_actual'];
+                            $diff = $act - $exp;
+                            $val = (float)$sup['total_value'];
+                            $totSupExp += $exp; $totSupAct += $act; $totSupVal += $val;
+                    ?>
+                        <tr>
+                            <td class="text-start fw-bold"><?= htmlspecialchars($sup['supplier_name']) ?></td>
+                            <td><?= (int)$sup['record_count'] ?></td>
+                            <td><?= number_format($exp) ?></td>
+                            <td class="fw-bold text-primary"><?= number_format($act) ?></td>
+                            <td>
+                                <?php if ($diff === 0): ?>
+                                    <span class="badge bg-success">Khớp</span>
+                                <?php else: ?>
+                                    <span class="badge bg-danger"><?= $diff > 0 ? '+' . $diff : $diff ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end fw-bold text-danger"><?= number_format($val, 0, ',', '.') ?> đ</td>
+                        </tr>
+                    <?php endforeach; ?>
+                        <tr class="table-light fw-bold">
+                            <td colspan="2" class="text-end">TỔNG CỘNG:</td>
+                            <td><?= number_format($totSupExp) ?></td>
+                            <td class="text-primary"><?= number_format($totSupAct) ?></td>
+                            <td></td>
+                            <td class="text-end text-danger"><?= number_format($totSupVal, 0, ',', '.') ?> đ</td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 

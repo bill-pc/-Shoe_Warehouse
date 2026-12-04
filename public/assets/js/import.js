@@ -134,7 +134,7 @@ async function loadMyImportTickets() {
                  onclick="openImportTicket(${t.ticket_id}, '${t.ticket_code}')">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="fw-bold text-info"><i class="fas fa-truck-loading me-2"></i>${t.ticket_code}</span>
-                    <span class="badge ${t.status === 'PAUSED' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
+                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
                 </div>
             </div>
         `).join('');
@@ -1177,7 +1177,16 @@ function editImportItem(variantId) {
     document.getElementById('import_variant_id').value = item.variant_id;
 
     if (document.getElementById('import_note')) {
-        document.getElementById('import_note').value = item.note || '';
+        let cleanNote = (item.note || '').trim();
+        if (cleanNote.startsWith('[') || cleanNote.startsWith('{')) {
+            try {
+                const parsed = JSON.parse(cleanNote);
+                cleanNote = (parsed && !Array.isArray(parsed) && typeof parsed.note === 'string') ? parsed.note : '';
+            } catch (e) {
+                cleanNote = '';
+            }
+        }
+        document.getElementById('import_note').value = cleanNote;
     }
 
     document.querySelectorAll('[id^="import_row_"]').forEach(el => {

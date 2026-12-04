@@ -56,20 +56,83 @@ class TicketModel
      * Chức năng: Sinh tự động mã phiếu Nhập/Xuất kho.
      * Tác dụng: Tạo chuỗi định dạng PN-YYMMDD-XXXX (Nhập) hoặc PX-YYMMDD-XXXX (Xuất) chống trùng lặp.
      */
-    public function generateTicketCode($type)
+    public function generateTicketCode($type, $isRequest = false)
     {
-        $typeStr = ($type === 'IMPORT') ? 'PN-' : 'PX-';
+        if ($type === 'IMPORT') {
+            $typeStr = $isRequest ? 'DNPN-' : 'PN-';
+        } else {
+            $typeStr = 'PX-';
+        }
         $dateStr = date('ymd');
         $prefix = $typeStr . $dateStr . '-';
 
-        $sql = "SELECT COALESCE(MAX(REPLACE(ticket_code, $1, '')::integer), 0) + 1 AS next_id 
-                FROM tickets 
-                WHERE ticket_code LIKE $2";
+        $sql = "SELECT COALESCE(MAX(REPLACE(ticket_code, $1, '')::integer), 0) + 1 AS next_id
+                FROM tickets
+                WHERE ticket_code ~ ('^' || $1 || '[0-9]+$')";
 
-        $result = pg_query_params($this->conn, $sql, [$prefix, $prefix . '%']);
-        $row = pg_fetch_assoc($result);
+        $result = pg_query_params($this->conn, $sql, [$prefix]);
+        $row = $result ? pg_fetch_assoc($result) : ['next_id' => 1];
 
-        return $prefix . str_pad($row['next_id'], 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string)($row['next_id'] ?? 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Lấy danh sách Chủ cửa hàng (OWNER) đang hoạt động để chỉ định duyệt phiếu đề nghị nhập
+     */
+    public function getOwners()
+    {
+        $sql = "SELECT user_id, full_name FROM users WHERE UPPER(role) = 'OWNER' AND status = true AND is_deleted = false ORDER BY full_name ASC";
+        $res = pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Lấy danh sách Nhà cung cấp đang hoạt động
+     */
+    public function getSuppliers()
+    {
+        $sql = "SELECT supplier_id, supplier_name, address FROM suppliers WHERE is_deleted = false ORDER BY supplier_name ASC";
+        $res = pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Lấy danh sách các phiếu đề nghị nhập đã được duyệt/thanh toán và chưa gán nhân viên kho
+     */
+    public function getApprovedImportRequests()
+    {
+        $sql = "SELECT t.ticket_id, t.ticket_code, t.supplier_name, t.status, t.created_at, u.full_name AS approved_by_name
+                FROM tickets t
+                LEFT JOIN users u ON t.approved_id = u.user_id
+                WHERE t.ticket_type = 'IMPORT'
+                  AND t.is_deleted = false
+                  AND t.parent_ticket_id IS NULL
+                  AND t.status = 'Đã thanh toán'
+                  AND t.staff_id IS NULL
+                ORDER BY t.created_at DESC";
+        $res = pg_query($this->conn, $sql);
+        return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Chuyển phiếu đề nghị nhập đã thanh toán sang phiếu nhập kho (gán mã PN, mã lô PN, nhân viên thực hiện, status = 'Chờ nhập hàng')
+     */
+    public function assignImportRequestToWarehouse($request_ticket_id, $new_ticket_code, $batch_code, $staff_id, $note = '')
+    {
+        $noteTrim = trim((string)$note);
+        $sql = "UPDATE tickets
+                SET request_code = COALESCE(request_code, ticket_code),
+                    ticket_code = $1,
+                    batch_code = $2,
+                    staff_id = $3,
+                    status = 'Chờ nhập hàng',
+                    note = CASE WHEN $5 <> '' THEN CASE WHEN note IS NULL OR note = '' THEN $5 ELSE note || E'\n' || $5 END ELSE note END
+                WHERE ticket_id = $4
+                  AND ticket_type = 'IMPORT'
+                  AND status = 'Đã thanh toán'
+                  AND is_deleted = false";
+        $res = pg_query_params($this->conn, $sql, [trim($new_ticket_code), trim($batch_code), (int)$staff_id, (int)$request_ticket_id, $noteTrim]);
+        return $res && pg_affected_rows($res) > 0;
     }
 
 
@@ -92,6 +155,24 @@ class TicketModel
         $row = pg_fetch_assoc($result);
 
         return $prefix . str_pad($row['next_id'], 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Sinh mã lô hàng tự động cho phiếu Nhập kho: PN-YYMMDD-001
+     */
+    public function generateImportBatchCode()
+    {
+        $dateStr = date('ymd');
+        $prefix = 'PN-' . $dateStr . '-';
+
+        $sql = "SELECT COALESCE(MAX(REPLACE(batch_code, $1, '')::integer), 0) + 1 AS next_id
+                FROM tickets
+                WHERE batch_code ~ ('^' || $1 || '[0-9]+$')";
+
+        $result = pg_query_params($this->conn, $sql, [$prefix]);
+        $row = $result ? pg_fetch_assoc($result) : ['next_id' => 1];
+
+        return $prefix . str_pad((string)($row['next_id'] ?? 1), 3, '0', STR_PAD_LEFT);
     }
 
 
@@ -141,6 +222,7 @@ class TicketModel
             $sql = "SELECT pv.variant_id, pv.sku, pv.color, pv.size, 
                            (pv.stock - COALESCE(pv.reserved_stock, 0)) AS stock, 
                            pv.stock AS physical_stock,
+                           COALESCE(pv.import_price, 0) AS import_price,
                            p.product_image,
                            COALESCE(exp30.total_export_30d, 0) AS total_export_30d
                     FROM product_variants pv
@@ -149,7 +231,7 @@ class TicketModel
                     WHERE pv.product_id = $1 AND pv.is_deleted = false 
                       AND (pv.stock - COALESCE(pv.reserved_stock, 0)) > 0";
         } else {
-            $sql = "SELECT pv.variant_id, pv.sku, pv.color, pv.size, pv.stock, p.product_image,
+            $sql = "SELECT pv.variant_id, pv.sku, pv.color, pv.size, pv.stock, COALESCE(pv.import_price, 0) AS import_price, p.product_image,
                            COALESCE(exp30.total_export_30d, 0) AS total_export_30d
                     FROM product_variants pv
                     JOIN products p ON pv.product_id = p.product_id
@@ -173,15 +255,43 @@ class TicketModel
      * Chức năng: Tạo mới Phiếu Nhập/Xuất kho vào Database.
      * Tác dụng: Lưu phiếu mẹ, lưu các dòng chi tiết, và khóa số lượng tồn kho khả dụng (reserved_stock) nếu là xuất hàng.
      */
-    public function createTicket($ticket_code, $batch_code, $type, $manager_id, $staff_id, $details)
+    public function createTicket($ticket_code, $batch_code, $type, $manager_id, $staff_id, $details, $supplier_name = null, $note = null, $approved_id = null, $supplier_id = null)
     {
         $staff_id_param = !empty($staff_id) ? $staff_id : null;
+        $approved_id_param = !empty($approved_id) ? (int)$approved_id : null;
+        $supplier_id_param = !empty($supplier_id) ? (int)$supplier_id : null;
+        $initialStatus = ($type === 'IMPORT') ? 'Chờ duyệt' : 'Chờ xử lý';
+        $supplierParam = ($supplier_name !== null && trim($supplier_name) !== '') ? trim($supplier_name) : null;
+        $noteParam = ($note !== null && trim($note) !== '') ? trim($note) : null;
+
+        // Nếu có supplier_id mà chưa có supplier_name -> tự tra cứu tên NCC từ bảng suppliers
+        if ($supplier_id_param !== null && $supplierParam === null) {
+            $resSup = pg_query_params($this->conn, "SELECT supplier_name FROM suppliers WHERE supplier_id = $1 LIMIT 1", [$supplier_id_param]);
+            if ($resSup && ($supRow = pg_fetch_assoc($resSup))) {
+                $supplierParam = $supRow['supplier_name'];
+            }
+        }
+
+        $requestCodeParam = ($type === 'IMPORT' && strpos(trim($ticket_code), 'DNPN-') === 0) ? trim($ticket_code) : null;
+
         pg_query($this->conn, "BEGIN");
 
         try {
-            $sqlMaster = "INSERT INTO tickets (ticket_code, batch_code, ticket_type, manager_id, staff_id) 
-                          VALUES ($1, $2, $3, $4, $5) RETURNING ticket_id";
-            $resMaster = pg_query_params($this->conn, $sqlMaster, [trim($ticket_code), trim($batch_code), $type, $manager_id, $staff_id_param]);
+            $sqlMaster = "INSERT INTO tickets (ticket_code, request_code, batch_code, ticket_type, status, manager_id, staff_id, supplier_id, supplier_name, note, approved_id) 
+                          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ticket_id";
+            $resMaster = pg_query_params($this->conn, $sqlMaster, [
+                trim($ticket_code),
+                $requestCodeParam,
+                trim($batch_code),
+                $type,
+                $initialStatus,
+                $manager_id,
+                $staff_id_param,
+                $supplier_id_param,
+                $supplierParam,
+                $noteParam,
+                $approved_id_param
+            ]);
             $ticket_id = pg_fetch_result($resMaster, 0, 'ticket_id');
 
             foreach ($details as $item) {
@@ -220,9 +330,16 @@ class TicketModel
      * Chức năng: Truy xuất toàn bộ lịch sử Phiếu dành cho giao diện Quản lý.
      * Tác dụng: Trả về danh sách phiếu kèm bộ lọc trạng thái và khoảng thời gian tạo.
      */
+    public function updateApproverInTicket($ticket_id, $new_approved_id)
+    {
+        $sql = "UPDATE requests SET approved_id = $1 WHERE request_id = $2 AND status IN ('Chờ duyệt', 'Từ chối duyệt') AND is_deleted = false";
+        $res = pg_query_params($this->conn, $sql, [(int)$new_approved_id, (int)$ticket_id]);
+        return $res && pg_affected_rows($res) > 0;
+    }
+
     public function getAllTickets($type, $status = '', $start_date = '', $end_date = '', $manager_id = null)
     {
-        $sql = "SELECT t.*, u.full_name as staff_name 
+        $sql = "SELECT t.*, u.full_name as staff_name
             FROM tickets t 
             LEFT JOIN users u ON t.staff_id = u.user_id 
             WHERE t.ticket_type = $1 AND t.is_deleted = false";
@@ -271,14 +388,14 @@ class TicketModel
         $status = $row['status'];
 
         // Quy trình: Chỉ cho phép bàn giao khi phiếu chưa bắt đầu (PENDING) hoặc đang tạm dừng (PAUSED)
-        if ($status !== 'PENDING' && $status !== 'PAUSED') {
+        if ($status !== 'Chờ xử lý' && $status !== 'Tạm ngừng') {
             return false;
         }
 
         // 2. Tiến hành cập nhật staff_id mới
         $sql = "UPDATE tickets 
                 SET staff_id = $1 
-                WHERE ticket_id = $2 AND status IN ('PENDING', 'PAUSED') AND is_deleted = false";
+                WHERE ticket_id = $2 AND status IN ('Chờ xử lý', 'Tạm ngừng') AND is_deleted = false";
         $result = pg_query_params($this->conn, $sql, [$new_staff_id, $ticket_id]);
 
         // Trả về staff_id cũ CHỈ KHI thực sự có dòng trong CSDL được cập nhật thành công
@@ -294,7 +411,7 @@ class TicketModel
     {
         pg_query($this->conn, "BEGIN");
         try {
-            $checkSql = "SELECT staff_id, ticket_type FROM tickets WHERE ticket_id = $1 AND status = 'PENDING' AND is_deleted = false";
+            $checkSql = "SELECT staff_id, ticket_type FROM tickets WHERE ticket_id = $1 AND status = 'Chờ xử lý' AND is_deleted = false";
             $resCheck = pg_query_params($this->conn, $checkSql, [$ticket_id]);
 
             if ($row = pg_fetch_assoc($resCheck)) {
@@ -307,7 +424,7 @@ class TicketModel
                     }
                 }
 
-                $sql = "UPDATE tickets SET is_deleted = true WHERE ticket_id = $1 AND status = 'PENDING'";
+                $sql = "UPDATE tickets SET is_deleted = true WHERE ticket_id = $1 AND status = 'Chờ xử lý'";
                 $result = pg_query_params($this->conn, $sql, [$ticket_id]);
                 $affected = pg_affected_rows($result);
 
@@ -445,7 +562,7 @@ class TicketModel
     {
         $sql = "SELECT ticket_type, COUNT(*) as total 
             FROM tickets 
-            WHERE staff_id = $1 AND status IN ('PENDING', 'PAUSED', 'PROCESSING') AND is_deleted = false 
+            WHERE staff_id = $1 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng', 'Đang xử lý', 'Chờ lập biên bản') AND is_deleted = false 
             GROUP BY ticket_type";
 
         $result = pg_query_params($this->conn, $sql, [$staff_id]);

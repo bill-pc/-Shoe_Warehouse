@@ -117,6 +117,61 @@ if (isset($_GET['page'])) {
         exit;
     }
 
+    if ($_GET['page'] === 'workflow_bundle_ajax') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        $wfCtrl = new ImportWorkflowController();
+        $wfCtrl->getFullBundleAjax();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_product_variants_ajax') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->getProductVariantsPriceAjax();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_export_pdf') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportRequestPdf();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_export_payment') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportPaymentVoucher();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_export_po_pdf') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportPurchaseOrderPdf();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_record_ajax') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->getWarehouseRecordAjax();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_reconcile_compare_ajax') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->getReconciliationCompareAjax();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_export_record_pdf') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportWarehouseRecordPdf();
+        exit;
+    }
+
+    if ($_GET['page'] === 'workflow_export_reconciliation_pdf') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportReconciliationPdf();
+        exit;
+    }
+
     // --- BỔ SUNG: CHUYỂN CÁC YÊU CẦU AJAX CỦA PRODUCT LÊN ĐÂY ---
     if ($_GET['page'] === 'products' && isset($_GET['action'])) {
         require_once '../config/database.php';
@@ -348,6 +403,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Xử lý Đổi nhân viên (từ form của Modal)
         $ticketController->reassignStaff();
         exit;
+    } elseif ($page === 'workflow_owner_approve') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleOwnerApprove();
+        exit;
+    } elseif ($page === 'workflow_owner_reject') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleOwnerReject();
+        exit;
+    } elseif ($page === 'workflow_reconcile') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleReconcile();
+        exit;
+    } elseif ($page === 'workflow_save_reconciliation') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleSaveReconciliation();
+        exit;
+    } elseif ($page === 'workflow_create_supplementary') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleCreateSupplementary();
+        exit;
+    } elseif ($page === 'workflow_supplier_add') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleAddSupplier();
+        exit;
+    } elseif ($page === 'workflow_supplier_update') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUpdateSupplier();
+        exit;
+    } elseif ($page === 'workflow_supplier_delete') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleDeleteSupplier();
+        exit;
+    } elseif ($page === 'workflow_update_variant_prices') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUpdateVariantPrices();
+        exit;
+    } elseif ($page === 'workflow_create_po') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleCreatePurchaseOrder();
+        exit;
+    } elseif ($page === 'workflow_create_import_ticket_from_po') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleCreateImportTicketFromPo();
+        exit;
+    } elseif ($page === 'workflow_create_warehouse_record') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleCreateWarehouseRecord();
+        exit;
     }
 
     if (isset($_POST['btn_update_profile'])) {
@@ -446,13 +549,72 @@ if ($page === 'products') {
                             require_once __DIR__ . '/../app/views/pages/warehouse_map.php';
                             break;
 
+                        case 'owner_imports':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->ownerImports();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/owner_imports.php';
+                            break;
+
+                        case 'owner_suppliers':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->ownerSuppliers();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/owner_suppliers.php';
+                            break;
+
+                        case 'owner_prices':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->ownerPrices();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/owner_prices.php';
+                            break;
+
+                        case 'accountant_requests':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->accountantRequests();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/accountant_requests.php';
+                            break;
+
+                        case 'purchase_orders':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->purchaseOrders();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/purchase_orders.php';
+                            break;
+
+                        case 'warehouse_records':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->warehouseRecords();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/warehouse_records.php';
+                            break;
+
+                        case 'purchase_invoices':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->purchaseInvoices();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/purchase_invoices.php';
+                            break;
+
+                        case 'owner_reconciliations':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->ownerReconciliations();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/owner_reconciliations.php';
+                            break;
+
+                        case 'accountant_reconcile':
+                            require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+                            $wfData = (new ImportWorkflowController())->accountantReconcile();
+                            extract($wfData);
+                            require_once __DIR__ . '/../app/views/pages/accountant_reconcile.php';
+                            break;
+
                         case 'dashboard':
                         case 'default':
                         default:
-                            if (isset($_SESSION['role']) && $_SESSION['role'] === 'ADMIN') {
-                                header("Location: index.php?page=employees");
-                                exit;
-                            }
                             $data = $reportController->index();
                             extract($data);
                             require_once __DIR__ . '/../app/views/pages/dashboard.php';
