@@ -19,7 +19,7 @@ class ExportModel
     {
         $sql = "SELECT ticket_id, ticket_code, status, created_at 
                 FROM tickets 
-                WHERE staff_id = $1 AND ticket_type = 'EXPORT' AND status IN ('Chờ xử lý', 'Đang xử lý', 'Tạm ngừng') AND is_deleted = false 
+                WHERE staff_id = $1 AND ticket_type = 'EXPORT' AND status IN ('Chờ xử lý', 'Đang xử lý', 'Tạm ngừng', 'Chờ lập biên bản') AND is_deleted = false 
                 ORDER BY created_at DESC";
         $res = pg_query_params($this->conn, $sql, [$staff_id]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
@@ -252,57 +252,76 @@ class ExportModel
 
 
     /**
-     * Chức năng: Rà soát & kết thúc quy trình xuất kho.
-     * Tác dụng: Xác nhận hàng đi. Khấu trừ cả lượng stock thực và lượng stock reserved. Giải phóng kệ chứa mảng JSON.
+     * Chức năng: Lưu tạm hoàn tất xuất kho của Nhân viên (chuyển Chờ lập biên bản, CHƯA trừ tồn kho/kệ).
+     * Kế toán lập Biên bản xuất kho sẽ gọi commitExportStockAndShelves() để chính thức trừ tồn kho và kệ.
      */
     public function completeExportTicket($ticket_id, $user_id = null)
     {
-        if (!$user_id && isset($_SESSION['user_id'])) {
-            $user_id = $_SESSION['user_id'];
-        }
         pg_query($this->conn, "BEGIN");
         try {
-            $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
-            $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
             $ticketModel = new TicketModel();
             $details = $ticketModel->getTicketDetails($ticket_id);
+            $hasDiff = false;
             foreach ($details as $item) {
-                $qty = (int)$item['quantity'];
-                $v_id = $item['variant_id'];
-                $note = $item['note']; // Chứa vị trí kệ đã tạm lưu dưới dạng JSON
-
-                // Khấu trừ lượng stock trong bảng product_variants
-                $sqlStock = "UPDATE product_variants SET stock = stock - $1, reserved_stock = reserved_stock - $1 WHERE variant_id = $2";
-                pg_query_params($this->conn, $sqlStock, [$qty, $v_id]);
-
-                // Gỡ khỏi kệ kho bãi: Kiểm tra nếu có dữ liệu lưu tạm thì trừ kho chính xác, nếu không thì dùng thuật toán cũ
-                $picked_locations = json_decode($note, true);
-                if (empty($picked_locations) || !is_array($picked_locations)) {
-                    $removed_from_shelves = $this->removeItemsFromShelves($v_id, $qty);
-                } else {
-                    $removed_from_shelves = $this->removePreciseItemsFromShelves($v_id, $note);
+                $expected = (int)$item['quantity'];
+                $actual = (int)($item['processed_qty'] ?? 0);
+                if ($actual !== $expected) {
+                    $hasDiff = true;
                 }
-
-                // =========================================================================
-                // ĐÃ TẮT BỎ QUA KIỂM TRA SỐ LƯỢNG TRÊN KỆ ĐỂ TRÁNH BỊ LỖI KHI LỆCH KỆ ẢO
-                // =========================================================================
-                /*
-                if ($removed_from_shelves !== $qty) {
-                    throw new Exception("Số lượng xuất của biến thể ID $v_id ($qty đôi) không khớp với số lượng thực tế rút được trên các kệ ($removed_from_shelves đôi)!");
-                }
-                */
-
-                pg_query_params($this->conn, "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('EXPORT', $1, $2, $3, $4)", [$v_id, $qty, $user_id, $ticket_code]);
             }
-
-            pg_query_params($this->conn, "UPDATE tickets SET status = 'Đã hoàn thành', completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $1", [$ticket_id]);
-
+            pg_query_params(
+                $this->conn,
+                "UPDATE tickets SET status = 'Chờ lập biên bản', is_diff = $1, completed_at = CURRENT_TIMESTAMP WHERE ticket_id = $2",
+                [$hasDiff ? 't' : 'f', $ticket_id]
+            );
             pg_query($this->conn, "COMMIT");
             return true;
         } catch (Exception $e) {
             pg_query($this->conn, "ROLLBACK");
-            throw $e; // Ném lỗi ra ngoài
+            throw $e;
         }
+    }
+
+    /**
+     * Chức năng: Kế toán chốt tồn kho & trừ kệ chính thức khi lập Biên bản xuất kho.
+     */
+    public function commitExportStockAndShelves($ticket_id, $user_id = null)
+    {
+        if (!$user_id && isset($_SESSION['user_id'])) {
+            $user_id = $_SESSION['user_id'];
+        }
+        $resTicket = pg_query_params($this->conn, "SELECT ticket_code FROM tickets WHERE ticket_id = $1", [$ticket_id]);
+        $ticket_code = $resTicket ? pg_fetch_result($resTicket, 0, 'ticket_code') : "TICKET-$ticket_id";
+        $ticketModel = new TicketModel();
+        $details = $ticketModel->getTicketDetails($ticket_id);
+        foreach ($details as $item) {
+            $expectedQty = (int)$item['quantity'];
+            $actualQty = (int)($item['processed_qty'] ?? 0);
+            $qty = $actualQty > 0 ? $actualQty : $expectedQty;
+            $v_id = $item['variant_id'];
+            $note = $item['note'];
+
+            // Khấu trừ tồn thực theo SL thực xuất và xả reserved_stock theo SL yêu cầu ban đầu
+            $sqlStock = "UPDATE product_variants
+                         SET stock = GREATEST(0, stock - $1),
+                             reserved_stock = GREATEST(0, reserved_stock - $2)
+                         WHERE variant_id = $3";
+            pg_query_params($this->conn, $sqlStock, [$qty, $expectedQty, $v_id]);
+
+            $picked_locations = json_decode($note, true);
+            if (empty($picked_locations) || !is_array($picked_locations)) {
+                $this->removeItemsFromShelves($v_id, $qty);
+            } else {
+                $this->removePreciseItemsFromShelves($v_id, $note);
+            }
+
+            pg_query_params(
+                $this->conn,
+                "INSERT INTO transactions (transaction_type, variant_id, quantity, user_id, reference_id) VALUES ('EXPORT', $1, $2, $3, $4)",
+                [$v_id, $qty, $user_id, $ticket_code]
+            );
+        }
+        return true;
     }
 
     /**

@@ -4,6 +4,7 @@ include __DIR__ . '/../layouts/topbar.php';
 $requests = $requests ?? [];
 $search = $search ?? '';
 $filter_status = $filter_status ?? '';
+$filter_type = $filter_type ?? '';
 $from_date = $from_date ?? '';
 $to_date = $to_date ?? '';
 $badgeMap = [
@@ -22,6 +23,11 @@ $badgeMap = [
         <form method="GET" action="index.php" class="d-flex gap-2 align-items-center bg-white p-2 rounded border shadow-sm flex-wrap">
             <input type="hidden" name="page" value="accountant_requests">
             <input type="text" name="search" class="form-control form-control-sm" style="width: 210px;" placeholder="Mã phiếu, nhà cung cấp..." value="<?= htmlspecialchars($search) ?>">
+            <select name="filter_type" class="form-select form-select-sm" style="width: auto;">
+                <option value="">Tất cả loại phiếu</option>
+                <option value="IMPORT" <?= $filter_type === 'IMPORT' ? 'selected' : '' ?>>Đề nghị nhập</option>
+                <option value="EXPORT" <?= $filter_type === 'EXPORT' ? 'selected' : '' ?>>Đề nghị xuất</option>
+            </select>
             <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
                 <option value="">Tất cả trạng thái</option>
                 <?php foreach (array_keys($badgeMap) as $st): ?>
@@ -42,6 +48,7 @@ $badgeMap = [
                     <thead class="table-dark">
                         <tr>
                             <th class="text-start ps-3">Mã phiếu đề nghị</th>
+                            <th>Loại phiếu</th>
                             <th>Người tạo</th>
                             <th>Người duyệt</th>
                             <th>Ngày tạo</th>
@@ -51,10 +58,17 @@ $badgeMap = [
                     </thead>
                     <tbody>
                         <?php if (empty($requests)): ?>
-                            <tr><td colspan="6" class="py-4 text-muted">Chưa có phiếu đề nghị nào.</td></tr>
-                        <?php else: foreach ($requests as $r): ?>
+                            <tr><td colspan="7" class="py-4 text-muted">Chưa có phiếu đề nghị nào.</td></tr>
+                        <?php else: foreach ($requests as $r):
+                            $isExpReq = strtoupper($r['request_type'] ?? 'IMPORT') === 'EXPORT';
+                        ?>
                             <tr>
                                 <td class="text-start ps-3 fw-bold text-primary"><?= htmlspecialchars($r['request_code']) ?></td>
+                                <td>
+                                    <span class="badge <?= $isExpReq ? 'bg-info text-dark' : 'bg-primary' ?>">
+                                        <?= $isExpReq ? 'Đề nghị xuất' : 'Đề nghị nhập' ?>
+                                    </span>
+                                </td>
                                 <td class="fw-semibold"><?= htmlspecialchars($r['manager_name'] ?: '-') ?></td>
                                 <td><?= htmlspecialchars($r['approved_by_name'] ?: '-') ?></td>
                                 <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($r['created_at'])) ?></td>

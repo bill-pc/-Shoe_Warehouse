@@ -97,7 +97,7 @@ class ImportWorkflowController
             $reqType = 'IMPORT';
         }
         $tickets = ($reqType === 'EXPORT')
-            ? []
+            ? $this->model->getExportRequests($filterStatus, $search, $fromDate, $toDate)
             : $this->model->getImportRequests($filterStatus, $search, $fromDate, $toDate);
 
         return [
@@ -343,6 +343,115 @@ class ImportWorkflowController
     }
 
     /**
+     * POST: MANAGER cập nhật phiếu đề nghị xuất (chỉ khi Chờ duyệt)
+     */
+    public function handleUpdateExportRequest(): void
+    {
+        $this->requireRoles(['MANAGER']);
+        $requestId = (int)($_POST['request_id'] ?? 0);
+        $approvedId = !empty($_POST['approved_id']) ? (int)$_POST['approved_id'] : null;
+        $exportType = trim($_POST['export_type'] ?? 'Xuất kho kiêm vận chuyển nội bộ');
+        $receiverAddress = trim($_POST['receiver_address'] ?? '');
+        $note = trim($_POST['note'] ?? '');
+        $variantIds = $_POST['variant_id'] ?? [];
+        $quantities = $_POST['quantity'] ?? [];
+
+        $details = [];
+        if (is_array($variantIds) && is_array($quantities)) {
+            foreach ($variantIds as $idx => $vid) {
+                $v = (int)$vid;
+                $q = (int)($quantities[$idx] ?? 0);
+                if ($v > 0 && $q > 0) $details[] = ['variant_id' => $v, 'quantity' => $q];
+            }
+        }
+        if ($requestId <= 0) {
+            $_SESSION['error'] = 'Thiếu mã phiếu đề nghị xuất cần cập nhật.';
+            header('Location: index.php?page=ticket_create&type=EXPORT&view=request');
+            exit;
+        }
+        $res = $this->model->updateExportRequest($requestId, $approvedId, $exportType, $receiverAddress, $note, $details);
+        if ($res['status'] === 'success') {
+            $this->triggerWorkflowPusher('import_created', ['request_id' => $requestId]);
+            $_SESSION['success'] = $res['message'];
+        } else {
+            $_SESSION['error'] = $res['message'];
+        }
+        header('Location: index.php?page=ticket_create&type=EXPORT&view=request');
+        exit;
+    }
+
+    /**
+     * POST: ACCOUNTANT tạo Phiếu xuất kho từ Phiếu đề nghị xuất đã duyệt và chỉ định nhân viên
+     */
+    public function handleCreateExportTicketFromRequest(): void
+    {
+        $this->requireRoles(['ACCOUNTANT']);
+        $requestId = (int)($_POST['request_id'] ?? 0);
+        $staffId = (int)($_POST['staff_id'] ?? 0);
+        $note = trim($_POST['note'] ?? '');
+
+        $res = $this->model->createExportTicketFromRequest($requestId, (int)$_SESSION['user_id'], $staffId, $note);
+        if ($res['status'] === 'success') {
+            $this->triggerWorkflowPusher('import_ticket_created', [
+                'ticket_id'   => $res['ticket_id'] ?? 0,
+                'ticket_code' => $res['ticket_code'] ?? '',
+            ]);
+            if (!empty($res['staff_id'])) {
+                try {
+                    $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+                    if (file_exists($autoloadPath)) require_once $autoloadPath;
+                    $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                    if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                        $pusher = new \Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                        $pusher->trigger('warehouse-channel', 'refresh-badge-' . (int)$res['staff_id'], ['refresh' => true]);
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+        $_SESSION[$res['status'] === 'success' ? 'success' : 'error'] = $res['message'];
+        header('Location: index.php?page=ticket_create&type=EXPORT&view=warehouse');
+        exit;
+    }
+
+    /**
+     * POST: ACCOUNTANT mở khóa phiếu xuất kho (Chờ lập biên bản -> Đang xử lý) để nhân viên sửa lại
+     */
+    public function handleUnlockExportTicket(): void
+    {
+        $this->requireRoles(['ACCOUNTANT']);
+        $ticketId = (int)($_POST['ticket_id'] ?? 0);
+        if ($ticketId <= 0) {
+            $_SESSION['error'] = 'Thiếu mã phiếu xuất kho!';
+            header('Location: index.php?page=ticket_create&type=EXPORT&view=warehouse');
+            exit;
+        }
+        $res = $this->model->unlockExportTicketForStaff($ticketId);
+        if ($res['status'] === 'success') {
+            $this->triggerWorkflowPusher('import_unlocked', [
+                'ticket_id'   => $ticketId,
+                'ticket_code' => $res['ticket_code'] ?? '',
+                'staff_id'    => (int)($res['staff_id'] ?? 0),
+            ]);
+            if (!empty($res['staff_id'])) {
+                try {
+                    $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+                    if (file_exists($autoloadPath)) require_once $autoloadPath;
+                    $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                    if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                        $pusher = new \Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                        $pusher->trigger('warehouse-channel', 'refresh-badge-' . (int)$res['staff_id'], ['refresh' => true]);
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+        $_SESSION[$res['status'] === 'success' ? 'success' : 'error'] = $res['message'];
+        header('Location: index.php?page=ticket_create&type=EXPORT&view=warehouse');
+        exit;
+    }
+
+    /**
      * Xuất PDF Đơn mua hàng tự động tải xuống: "Đơn mua hàng <order_code>.pdf"
      */
     public function exportPurchaseOrderPdf(): void
@@ -558,7 +667,9 @@ class ImportWorkflowController
 
         return [
             'records'         => $this->model->getWarehouseRecords($recordType, $search, $fromDate, $toDate, $staffId, $filterStatus),
-            'pending_tickets' => $this->model->getTicketsWaitingForRecord(),
+            'pending_tickets' => $recordType === 'EXPORT'
+                ? $this->model->getExportTicketsWaitingForRecord()
+                : $this->model->getTicketsWaitingForRecord(),
             'record_type'     => $recordType,
             'search'          => $search,
             'filter_status'   => $filterStatus,
@@ -574,22 +685,27 @@ class ImportWorkflowController
     {
         $this->requireRoles(['ACCOUNTANT']);
         $ticketId = (int)($_POST['ticket_id'] ?? 0);
+        $recordType = strtoupper(trim($_POST['record_type'] ?? 'IMPORT'));
         $note = trim($_POST['note'] ?? '');
         $accActualQty = is_array($_POST['acc_actual_qty'] ?? null) ? $_POST['acc_actual_qty'] : [];
 
-        $invoiceDoc = $this->handleDocumentUpload('invoice_file', 'HDM');
-        if (is_array($invoiceDoc) && isset($invoiceDoc['error'])) {
-            $_SESSION['error'] = $invoiceDoc['error'];
-            header('Location: index.php?page=warehouse_records&record_type=IMPORT');
-            exit;
+        if ($recordType === 'EXPORT') {
+            $res = $this->model->createExportWarehouseRecordFromTicket($ticketId, (int)$_SESSION['user_id'], $note, $accActualQty);
+        } else {
+            $invoiceDoc = $this->handleDocumentUpload('invoice_file', 'HDM');
+            if (is_array($invoiceDoc) && isset($invoiceDoc['error'])) {
+                $_SESSION['error'] = $invoiceDoc['error'];
+                header('Location: index.php?page=warehouse_records&record_type=IMPORT');
+                exit;
+            }
+            $res = $this->model->createWarehouseRecordFromTicket($ticketId, (int)$_SESSION['user_id'], $note, $invoiceDoc, $accActualQty);
         }
-
-        $res = $this->model->createWarehouseRecordFromTicket($ticketId, (int)$_SESSION['user_id'], $note, $invoiceDoc, $accActualQty);
         if ($res['status'] === 'success') {
             $this->triggerWorkflowPusher('record_created', ['ticket_id' => $ticketId, 'record_code' => $res['record_code'] ?? '', 'staff_id' => (int)($res['staff_id'] ?? 0)]);
             if (!empty($res['staff_id'])) {
                 try {
-                    require_once __DIR__ . '/../../vendor/autoload.php';
+                    $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+                    if (file_exists($autoloadPath)) require_once $autoloadPath;
                     $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
                     if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
                         $pusher = new \Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
@@ -600,7 +716,7 @@ class ImportWorkflowController
             }
         }
         $_SESSION[$res['status'] === 'success' ? 'success' : 'error'] = $res['message'];
-        header('Location: index.php?page=warehouse_records&record_type=IMPORT');
+        header('Location: index.php?page=warehouse_records&record_type=' . $recordType);
         exit;
     }
 
@@ -717,12 +833,24 @@ class ImportWorkflowController
         $this->requireRoles(['ACCOUNTANT', 'OWNER']);
         $search = trim($_GET['search'] ?? '');
         $filterStatus = trim($_GET['filter_status'] ?? '');
+        $filterType = strtoupper(trim($_GET['filter_type'] ?? ''));
         $fromDate = !empty($_GET['from_date']) ? trim($_GET['from_date']) : date('Y-m-01');
         $toDate = !empty($_GET['to_date']) ? trim($_GET['to_date']) : date('Y-m-d');
+
+        $requests = [];
+        if ($filterType === '' || $filterType === 'IMPORT') {
+            $requests = array_merge($requests, $this->model->getImportRequests($filterStatus, $search, $fromDate ?: null, $toDate ?: null));
+        }
+        if ($filterType === '' || $filterType === 'EXPORT') {
+            $requests = array_merge($requests, $this->model->getExportRequests($filterStatus, $search, $fromDate ?: null, $toDate ?: null));
+        }
+        usort($requests, fn($a, $b) => strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')));
+
         return [
-            'requests'      => $this->model->getImportRequests($filterStatus, $search, $fromDate ?: null, $toDate ?: null),
+            'requests'      => $requests,
             'search'        => $search,
             'filter_status' => $filterStatus,
+            'filter_type'   => $filterType,
             'from_date'     => $fromDate,
             'to_date'       => $toDate,
         ];
@@ -940,17 +1068,20 @@ class ImportWorkflowController
 <body>
     <div class="no-print"><button class="btn-dl" onclick="downloadRecPdf()">Tải lại PDF</button></div>
     <div id="rec-pdf-content">
-        <h2>BIÊN BẢN NHẬP KHO</h2>
-        <div class="sub">Mã biên bản: <strong><?= htmlspecialchars($rec['record_code']) ?></strong> &nbsp;|&nbsp; Phiếu nhập: <strong><?= htmlspecialchars($rec['ticket_code']) ?></strong></div>
+        <?php $isExpRecPdf = strtoupper($rec['record_type'] ?? 'IMPORT') === 'EXPORT'; ?>
+        <h2><?= $isExpRecPdf ? 'BIÊN BẢN XUẤT KHO' : 'BIÊN BẢN NHẬP KHO' ?></h2>
+        <div class="sub">Mã biên bản: <strong><?= htmlspecialchars($rec['record_code']) ?></strong> &nbsp;|&nbsp; <?= $isExpRecPdf ? 'Phiếu xuất' : 'Phiếu nhập' ?>: <strong><?= htmlspecialchars($rec['ticket_code']) ?></strong></div>
         <table class="info-grid">
             <tr>
-                <td style="width: 55%;"><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($rec['buyer_unit'] ?: 'Cửa hàng Giày') ?><br><strong>Địa chỉ:</strong> <?= htmlspecialchars($rec['buyer_address'] ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></td>
-                <td style="width: 45%;"><strong>Ngày nhận hàng:</strong> <?= date('d/m/Y', strtotime($rec['confirmed_at'])) ?></td>
+                <td style="width: 55%;"><strong><?= $isExpRecPdf ? 'Đơn vị xuất hàng:' : 'Đơn vị mua hàng:' ?></strong> <?= htmlspecialchars($rec['buyer_unit'] ?: 'Cửa hàng Giày') ?><br><strong>Địa chỉ:</strong> <?= htmlspecialchars($rec['buyer_address'] ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></td>
+                <td style="width: 45%;"><strong><?= $isExpRecPdf ? 'Ngày xuất hàng:' : 'Ngày nhận hàng:' ?></strong> <?= date('d/m/Y', strtotime($rec['confirmed_at'])) ?></td>
             </tr>
+            <?php if (!$isExpRecPdf): ?>
             <tr>
                 <td><strong>Đơn vị giao hàng (NCC):</strong> <?= htmlspecialchars($rec['supplier_name'] ?: '-') ?></td>
                 <td><strong>Đơn mua hàng:</strong> <?= htmlspecialchars($rec['order_code'] ?: '-') ?></td>
             </tr>
+            <?php endif; ?>
             <tr>
                 <td><strong>Địa chỉ nhà cung cấp:</strong> <?= htmlspecialchars($rec['supplier_address'] ?: '-') ?></td>
                 <td><strong>Người lập biên bản:</strong> <?= htmlspecialchars($rec['accountant_name'] ?: '-') ?></td>
@@ -1077,12 +1208,15 @@ class ImportWorkflowController
 <body>
     <div class="no-print"><button class="btn-dl" onclick="downloadImpPdf()">Tải lại PDF</button></div>
     <div id="imp-pdf-content">
-        <h2>PHIẾU NHẬP KHO</h2>
+        <?php $isExpPdf = strtoupper($tk['ticket_type'] ?? 'IMPORT') === 'EXPORT'; ?>
+        <h2><?= $isExpPdf ? 'PHIẾU XUẤT KHO' : 'PHIẾU NHẬP KHO' ?></h2>
         <table class="info-grid" style="font-size: 13px; margin-top: 10px;">
             <tr>
                 <td style="width: 28%; vertical-align: top;">
-                    <div><strong>Mã phiếu nhập:</strong> <?= htmlspecialchars($tk['ticket_code']) ?></div>
-                    <div><strong>Mã đơn hàng:</strong> <?= htmlspecialchars($po['order_code'] ?? $tk['order_code'] ?? '-') ?></div>
+                    <div><strong><?= $isExpPdf ? 'Mã phiếu xuất:' : 'Mã phiếu nhập:' ?></strong> <?= htmlspecialchars($tk['ticket_code']) ?></div>
+                    <?php if (!$isExpPdf): ?>
+                        <div><strong>Mã đơn hàng:</strong> <?= htmlspecialchars($po['order_code'] ?? $tk['order_code'] ?? '-') ?></div>
+                    <?php endif; ?>
                     <div><strong>Trạng thái:</strong> <?= htmlspecialchars($tk['status'] ?? '-') ?></div>
                 </td>
                 <td style="width: 40%; vertical-align: top;">
@@ -1237,14 +1371,17 @@ class ImportWorkflowController
             $uploaded['note'] = $note;
         }
 
+        $reqType = strtoupper(trim($_POST['req_type'] ?? 'IMPORT'));
+        if (!in_array($reqType, ['IMPORT', 'EXPORT'], true)) $reqType = 'IMPORT';
+
         $ok = $this->model->approveTicket($ticketId, (int)$_SESSION['user_id'], $uploaded, $note, $accountantId);
         if ($ok) {
-            $this->triggerWorkflowPusher('owner_approved', ['ticket_id' => $ticketId, 'status' => 'Đã duyệt']);
+            $this->triggerWorkflowPusher('owner_approved', ['ticket_id' => $ticketId, 'status' => 'Đã duyệt', 'req_type' => $reqType]);
         }
         $_SESSION[$ok ? 'success' : 'error'] = $ok
-            ? 'Đã phê duyệt phiếu đề nghị nhập thành công!'
+            ? 'Đã phê duyệt phiếu đề nghị thành công!'
             : 'Không thể phê duyệt phiếu đề nghị. Vui lòng kiểm tra trạng thái phiếu.';
-        header('Location: index.php?page=owner_imports');
+        header('Location: index.php?page=owner_imports&req_type=' . $reqType);
         exit;
     }
 
@@ -1257,14 +1394,17 @@ class ImportWorkflowController
         $ticketId = (int)($_POST['ticket_id'] ?? 0);
         $reason = trim($_POST['reason'] ?? '');
 
+        $reqType = strtoupper(trim($_POST['req_type'] ?? 'IMPORT'));
+        if (!in_array($reqType, ['IMPORT', 'EXPORT'], true)) $reqType = 'IMPORT';
+
         $ok = $this->model->rejectTicket($ticketId, (int)$_SESSION['user_id'], $reason);
         if ($ok) {
-            $this->triggerWorkflowPusher('owner_rejected', ['ticket_id' => $ticketId, 'status' => 'Từ chối duyệt']);
+            $this->triggerWorkflowPusher('owner_rejected', ['ticket_id' => $ticketId, 'status' => 'Từ chối duyệt', 'req_type' => $reqType]);
         }
         $_SESSION[$ok ? 'success' : 'error'] = $ok
-            ? 'Đã ghi nhận không duyệt phiếu nhập.'
-            : 'Không thể cập nhật trạng thái phiếu nhập.';
-        header('Location: index.php?page=owner_imports');
+            ? 'Đã ghi nhận không duyệt phiếu đề nghị.'
+            : 'Không thể cập nhật trạng thái phiếu đề nghị.';
+        header('Location: index.php?page=owner_imports&req_type=' . $reqType);
         exit;
     }
 

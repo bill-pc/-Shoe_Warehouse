@@ -4,6 +4,7 @@
 
 let currentExportTicketId = null;
 let currentExportTicketCode = "";
+let currentExportTicketLocked = false;
 let currentTicketItems = [];
 
 // Khi mở Modal Xuất Kho -> Load danh sách phiếu
@@ -11,12 +12,13 @@ document.getElementById('exportAIModal').addEventListener('show.bs.modal', loadM
 document.getElementById('exportAIModal').addEventListener('hidden.bs.modal', resetExportModal);
 
 function resetExportModal() {
-    if (currentExportTicketId) {
+    if (currentExportTicketId && !currentExportTicketLocked) {
         fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentExportTicketId}&status=PAUSED`, { method: 'POST' });
     }
 
     currentExportTicketId = null;
     currentExportTicketCode = "";
+    currentExportTicketLocked = false;
     currentTicketItems = [];
     currentRequiredQty = 0;
 
@@ -104,10 +106,10 @@ async function loadMyExportTickets() {
 
         list.innerHTML = tickets.map(t => `
             <div class="list-group-item bg-dark text-white border-secondary mb-2 rounded-1 p-3 cursor-pointer" 
-                 onclick="openExportTicket(${t.ticket_id}, '${t.ticket_code}')">
+                 onclick="openExportTicket(${t.ticket_id}, '${t.ticket_code}', '${t.status}')">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="fw-bold text-info"><i class="fas fa-ticket-alt me-2"></i>${t.ticket_code}</span>
-                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
+                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : (t.status === 'Chờ lập biên bản' ? 'bg-info text-dark' : 'bg-primary')}">${t.status}</span>
                 </div>
             </div>
         `).join('');
@@ -120,9 +122,10 @@ async function loadMyExportTickets() {
  * Chức năng: Mở xem chi tiết các đôi giày cần lấy trong 1 mã phiếu xuất.
  * Tác dụng: Chuyển màn hình sang bước 2, đổi trạng thái phiếu thành PROCESSING để khóa không cho người khác thao tác trùng.
  */
-async function openExportTicket(ticketId, ticketCode) {
+async function openExportTicket(ticketId, ticketCode, ticketStatus = '') {
     currentExportTicketId = ticketId;
     currentExportTicketCode = ticketCode;
+    currentExportTicketLocked = (ticketStatus === 'Chờ lập biên bản');
 
     document.getElementById('export_current_ticket_code').innerText = `MÃ PHIẾU: ${ticketCode}`;
     document.getElementById('export_step_1').classList.add('d-none');
@@ -131,8 +134,9 @@ async function openExportTicket(ticketId, ticketCode) {
     const itemsContainer = document.getElementById('export_ticket_items');
     itemsContainer.innerHTML = '<div class="text-center text-white-50 py-3"><i class="fas fa-spinner fa-spin"></i> Đang tải giày...</div>';
 
-    // Cập nhật trạng thái phiếu sang PROCESSING 
-    fetch(`index.php?page=tickets&action=update_status&ticket_id=${ticketId}&status=PROCESSING`, { method: 'POST' });
+    if (!currentExportTicketLocked) {
+        fetch(`index.php?page=tickets&action=update_status&ticket_id=${ticketId}&status=PROCESSING`, { method: 'POST' });
+    }
 
     try {
         const res = await fetch(`index.php?page=tickets&action=get_ticket_details&ticket_id=${ticketId}`);
@@ -177,12 +181,19 @@ function renderExportItems() {
         `;
     }).join('');
 
-    if (allDone && currentTicketItems.length > 0) {
-        document.getElementById('btn_complete_export').classList.remove('d-none');
+    const completeBtn = document.getElementById('btn_complete_export');
+    if (allDone && currentTicketItems.length > 0 && !currentExportTicketLocked) {
+        if (completeBtn) {
+            completeBtn.classList.remove('d-none');
+            completeBtn.disabled = false;
+        }
         document.getElementById('export_right_default').classList.remove('d-none');
         document.getElementById('export_right_action').classList.add('d-none');
     } else {
-        document.getElementById('btn_complete_export').classList.add('d-none');
+        if (completeBtn) {
+            completeBtn.classList.add('d-none');
+            completeBtn.disabled = true;
+        }
     }
 }
 
@@ -193,7 +204,10 @@ function renderExportItems() {
  * Tác dụng: Trả trạng thái phiếu từ PROCESSING về lại PAUSED để treo tiến trình cho lần làm việc sau.
  */
 function backToExportTickets() {
-    fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentExportTicketId}&status=PAUSED`, { method: 'POST' });
+    if (currentExportTicketId && !currentExportTicketLocked) {
+        fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentExportTicketId}&status=PAUSED`, { method: 'POST' });
+    }
+    currentExportTicketLocked = false;
     loadMyExportTickets();
 }
 
@@ -504,14 +518,14 @@ async function confirmPickItem() {
  * Tác dụng: Khởi chạy luồng gọi Server để cập nhật trừ số lượng vật lý trên kho và giải phóng hàng tồn.
  */
 async function completeExportTicket() {
-    if (!confirm("Hệ thống sẽ trừ kho chính thức và hoàn tất phiếu. Bạn chắc chắn chứ?")) return;
+    if (!confirm("Xác nhận lưu tạm phiếu này?")) return;
 
     try {
         const res = await fetch(`index.php?page=tickets&action=complete_export&ticket_id=${currentExportTicketId}`, { method: 'POST' });
         const data = await res.json();
 
         if (data.status === 'success') {
-            alert("Xuất kho thành công!");
+            alert("Phiếu đã lưu tạm, cần Kế toán lập Biên bản xuất kho để cập nhật tồn kho");
             window.location.reload();
         } else {
             alert("Lỗi hoàn tất: " + data.message);

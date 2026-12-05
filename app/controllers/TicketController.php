@@ -150,11 +150,11 @@ class TicketController
         $owners = $this->model->getOwners();
         $suppliers = $this->model->getSuppliers();
         $brands = $this->model->getBrands();
-        $importView = ($type === 'IMPORT') ? ($_GET['view'] ?? 'request') : 'export';
-        if ($type === 'IMPORT' && $importView === 'request') {
+        $importView = $_GET['view'] ?? (($type === 'IMPORT') ? 'request' : 'warehouse');
+        if ($importView === 'request') {
             require_once __DIR__ . '/../models/ImportWorkflowModel.php';
             $wfModel = new ImportWorkflowModel();
-            $auto_code = $wfModel->generateImportRequestCode();
+            $auto_code = ($type === 'EXPORT') ? $wfModel->generateExportRequestCode() : $wfModel->generateImportRequestCode();
         } else {
             $auto_code = $this->model->generateTicketCode($type, false);
         }
@@ -166,10 +166,15 @@ class TicketController
 
         $approved_requests = [];
         $available_orders = [];
+        $available_export_requests = [];
         if ($type === 'IMPORT' && $importView === 'warehouse') {
             require_once __DIR__ . '/../models/ImportWorkflowModel.php';
             $wfModelWh = new ImportWorkflowModel();
             $available_orders = $wfModelWh->getPurchaseOrdersWithoutTicket();
+        } elseif ($type === 'EXPORT' && $importView === 'warehouse') {
+            require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+            $wfModelWh = new ImportWorkflowModel();
+            $available_export_requests = $wfModelWh->getApprovedExportRequestsWithoutTicket();
         }
 
         $suggestions = [];
@@ -187,6 +192,8 @@ class TicketController
         }
         if ($type === 'IMPORT' && $importView === 'request') {
             $tickets = $wfModel->getImportRequests($status, '', $start_date, $end_date, $manager_id ? (int)$manager_id : null);
+        } elseif ($type === 'EXPORT' && $importView === 'request') {
+            $tickets = $wfModel->getExportRequests($status, '', $start_date, $end_date);
         } else {
             $tickets = $this->model->getAllTickets($type, $status, $start_date, $end_date, $manager_id);
         }
@@ -197,6 +204,7 @@ class TicketController
             'suppliers' => $suppliers,
             'approved_requests' => $approved_requests,
             'available_orders' => $available_orders,
+            'available_export_requests' => $available_export_requests,
             'brands' => $brands,
             'type' => $type,
             'auto_code' => $auto_code,
@@ -274,12 +282,38 @@ class TicketController
                     $buyer_unit,
                     $buyer_address
                 );
+            } elseif ($type === 'EXPORT' && $import_view === 'request') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                $export_type = trim($_POST['export_type'] ?? 'Xuất kho kiêm vận chuyển nội bộ');
+                $receiver_address = trim($_POST['receiver_address'] ?? '');
+                $result = $wfModel->createExportRequest(
+                    $ticket_code,
+                    (int)$manager_id,
+                    !empty($approved_id) ? (int)$approved_id : null,
+                    $export_type,
+                    $receiver_address,
+                    (string)($note ?? ''),
+                    $details,
+                    !empty($supplier_id) ? (int)$supplier_id : null,
+                    (string)($supplier_name ?? '')
+                );
             } else {
                 $result = $this->model->createTicket($ticket_code, $batch_code, $type, $manager_id, $staff_id, $details, $supplier_name, $note, $approved_id, $supplier_id);
             }
 
             if ($result === true) {
-                if ($type === 'EXPORT') {
+                if ($type === 'EXPORT' && $import_view === 'request') {
+                    try {
+                        $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                        if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                            $pusher = new Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_created', 'ticket_code' => $ticket_code, 'req_type' => 'EXPORT']);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                    header("Location: index.php?page=ticket_create&type=EXPORT&view=request&msg=create_success");
+                } elseif ($type === 'EXPORT') {
                     $this->triggerPusherNotification($staff_id, "Quản lý vừa giao cho bạn 1 phiếu Xuất kho mới!");
                     header("Location: index.php?page=ticket_create&type=EXPORT&msg=create_success");
                 } else {
@@ -287,7 +321,7 @@ class TicketController
                         $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
                         if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
                             $pusher = new Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
-                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_created', 'ticket_code' => $ticket_code]);
+                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_created', 'ticket_code' => $ticket_code, 'req_type' => 'IMPORT']);
                         }
                     } catch (\Throwable $e) {
                     }
@@ -388,12 +422,19 @@ class TicketController
             $ticket_id = (int)($_POST['ticket_id'] ?? 0);
             $return_type = $_POST['return_type'] ?? 'IMPORT';
 
-            // Nếu là phiếu đề nghị nhập (bảng requests) đang Chờ duyệt -> xóa mềm trên bảng requests
+            // Nếu là phiếu đề nghị nhập/xuất (bảng requests) đang Chờ duyệt -> xóa mềm trên bảng requests
             if ($return_type === 'IMPORT') {
                 require_once __DIR__ . '/../models/ImportWorkflowModel.php';
                 $wfModel = new ImportWorkflowModel();
                 if ($wfModel->deleteImportRequest($ticket_id)) {
                     header("Location: index.php?page=ticket_create&type=IMPORT&view=request&msg=delete_success");
+                    exit;
+                }
+            } elseif ($return_type === 'EXPORT') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                if ($wfModel->deleteExportRequest($ticket_id)) {
+                    header("Location: index.php?page=ticket_create&type=EXPORT&view=request&msg=delete_success");
                     exit;
                 }
             }

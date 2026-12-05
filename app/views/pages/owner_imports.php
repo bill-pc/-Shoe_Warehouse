@@ -294,13 +294,32 @@ window.openOwnerReviewModal = async function(ticketId) {
 
         // Khu vực 2: Ghi chú / Lý do + Nút Xuất PDF / Không duyệt / Duyệt
         const exportPdfUrl = `index.php?page=workflow_export_pdf&ticket_id=${tk.ticket_id}`;
+        window.__ownerInsufficientStockMsg = '';
+        window.__ownerAutoRejectNote = '';
+        if (canReview && String(tk.request_type || '').toUpperCase() === 'EXPORT') {
+            const badItem = (d.details || []).find(it => Number(it.quantity || 0) > Number(it.available_stock || 0));
+            if (badItem) {
+                window.__ownerInsufficientStockMsg = `Tồn kho sản phẩm ${badItem.product_name || ''} (${badItem.sku || 'N/A'}) không đủ, không thể duyệt phiếu này, vui lòng từ chối phiếu đề nghị này`;
+                window.__ownerAutoRejectNote = 'Tồn kho không đủ';
+            }
+        } else if (canReview && String(tk.request_type || 'IMPORT').toUpperCase() === 'IMPORT') {
+            const totalReqQty = (d.details || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+            const cap = d.warehouse_capacity || {};
+            if (Number(cap.total_capacity || 0) > 0 && totalReqQty > Number(cap.remaining_capacity || 0)) {
+                window.__ownerInsufficientStockMsg = 'Số lượng đề nghị nhập vượt sức chứa kho, vui lòng từ chối phiếu đề nghị này';
+                window.__ownerAutoRejectNote = 'Số lượng đề nghị nhập vượt sức chứa kho';
+            }
+        }
+        const isApproveBlocked = !!window.__ownerInsufficientStockMsg;
         if (canReview) {
             html += `
+                ${isApproveBlocked ? `<div class="alert py-2 small fw-bold mb-3" style="background:#dc3545 !important; color:#ffffff !important; border:none;"><i class="fas fa-exclamation-triangle me-1"></i>${esc(window.__ownerInsufficientStockMsg)}</div>` : ''}
                 <form id="ownerDecisionForm" method="POST" action="index.php?page=workflow_owner_approve" class="p-3 rounded border border-primary bg-light">
                     <input type="hidden" name="ticket_id" value="${tk.ticket_id}">
+                    <input type="hidden" name="req_type" value="${esc(tk.request_type || <?= json_encode($req_type) ?>)}">
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark">Ghi chú / Lý do (nếu không duyệt)</label>
-                        <textarea name="note" id="owner_decision_note" class="form-control" rows="2" placeholder="Nhập ghi chú phê duyệt hoặc lý do không duyệt..."></textarea>
+                        <textarea name="note" id="owner_decision_note" class="form-control" rows="2" placeholder="Nhập ghi chú phê duyệt hoặc lý do không duyệt...">${isApproveBlocked ? esc(window.__ownerAutoRejectNote) : ''}</textarea>
                     </div>
                     <div class="d-flex justify-content-end gap-2">
                         <a href="${exportPdfUrl}" target="_blank" class="btn btn-outline-light fw-bold px-3" style="background: transparent;">
@@ -309,7 +328,7 @@ window.openOwnerReviewModal = async function(ticketId) {
                         <button type="button" class="btn btn-outline-danger fw-bold px-4" onclick="submitOwnerDecision('reject')">
                             <i class="fas fa-times me-1"></i>Không duyệt
                         </button>
-                        <button type="button" class="btn btn-success fw-bold px-4" onclick="submitOwnerDecision('approve')">
+                        <button type="button" id="btn_owner_approve" class="btn btn-success fw-bold px-4 ${isApproveBlocked ? 'opacity-50' : ''}" ${isApproveBlocked ? 'aria-disabled="true" style="cursor:not-allowed;"' : ''} onclick="submitOwnerDecision('approve')">
                             <i class="fas fa-check me-1"></i>Duyệt
                         </button>
                     </div>
@@ -338,12 +357,21 @@ window.submitOwnerDecision = function(action) {
     if (!form) return;
 
     if (action === 'approve') {
+        if (window.__ownerInsufficientStockMsg) {
+            alert(window.__ownerInsufficientStockMsg);
+            return;
+        }
         form.action = 'index.php?page=workflow_owner_approve';
         form.submit();
     } else {
         if (!confirm('Bạn có chắc chắn KHÔNG DUYỆT phiếu đề nghị này?')) return;
         // Chuyển tên field note -> reason cho endpoint reject
-        if (noteEl) noteEl.name = 'reason';
+        if (noteEl) {
+            if (window.__ownerAutoRejectNote && noteEl.value.trim() === '') {
+                noteEl.value = window.__ownerAutoRejectNote;
+            }
+            noteEl.name = 'reason';
+        }
         form.action = 'index.php?page=workflow_owner_reject';
         form.submit();
     }
@@ -356,7 +384,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const ch = p.subscribe('warehouse-channel');
         ch.bind('workflow-updated', function(data) {
             if (data && data.action === 'owner_reviewing') return;
+            const curReqType = <?= json_encode($req_type) ?>;
             if (data && data.action === 'import_created') {
+                const incomingType = (data.req_type || 'IMPORT').toUpperCase();
+                if (incomingType !== curReqType) return;
                 const b = document.getElementById('badge-tab-import');
                 if (b) b.classList.remove('d-none');
             }

@@ -174,7 +174,7 @@ $badgeMap = [
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Địa chỉ người nhận</label>
-                            <input type="text" name="receiver_address" id="pay_receiver_address" class="form-control" placeholder="Địa chỉ nhà cung cấp...">
+                            <textarea name="receiver_address" id="pay_receiver_address" class="form-control" rows="1" placeholder="Địa chỉ nhà cung cấp..."></textarea>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Số tiền chi thực tế (VNĐ) *</label>
@@ -499,7 +499,7 @@ window.openUnifiedPaymentModal = async function(ticketId) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Ghi chú</label>
-                            <input type="text" name="note" class="form-control bg-dark text-white border-secondary" placeholder="Mã đơn đặt hàng / ngày chốt đơn...">
+                            <textarea name="note" class="form-control bg-dark text-white border-secondary" rows="1" placeholder="Mã đơn đặt hàng / ngày chốt đơn..."></textarea>
                         </div>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">

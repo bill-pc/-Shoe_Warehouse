@@ -81,6 +81,9 @@
     .modal .modal-body .form-control::placeholder {
         color: rgba(255, 255, 255, 0.6) !important;
     }
+    .modal .modal-body textarea.form-control {
+        min-height: 62px;
+    }
     .modal .modal-body .list-group-item {
         background: rgba(255, 255, 255, 0.06) !important;
         color: #ffffff !important;

@@ -469,6 +469,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleUnlockImportTicket();
         exit;
+    } elseif ($page === 'workflow_update_export_request') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUpdateExportRequest();
+        exit;
+    } elseif ($page === 'workflow_create_export_ticket_from_req') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleCreateExportTicketFromRequest();
+        exit;
+    } elseif ($page === 'workflow_unlock_export_ticket') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUnlockExportTicket();
+        exit;
     }
 
     if (isset($_POST['btn_update_profile'])) {

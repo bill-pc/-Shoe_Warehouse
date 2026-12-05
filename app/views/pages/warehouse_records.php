@@ -7,7 +7,8 @@ $search = $search ?? '';
 $filter_status = $filter_status ?? '';
 $from_date = $from_date ?? '';
 $to_date = $to_date ?? '';
-$record_type = $record_type ?? 'IMPORT';
+$record_type = strtoupper($record_type ?? 'IMPORT');
+$isExportRec = ($record_type === 'EXPORT');
 $isStaff = strtoupper($_SESSION['role'] ?? '') === 'STAFF';
 $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
 ?>
@@ -23,7 +24,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
             <h4 class="fw-bold text-dark mb-0">
-                <i class="fas fa-clipboard-list me-2"></i><?= $isStaff ? 'DANH SÁCH BIÊN BẢN NHẬP KHO CỦA TÔI' : 'QUẢN LÝ CHỨNG TỪ — BIÊN BẢN NHẬP KHO' ?>
+                <i class="fas fa-clipboard-list me-2"></i><?= $isExportRec ? ($isStaff ? 'DANH SÁCH BIÊN BẢN XUẤT KHO CỦA TÔI' : 'QUẢN LÝ CHỨNG TỪ — BIÊN BẢN XUẤT KHO') : ($isStaff ? 'DANH SÁCH BIÊN BẢN NHẬP KHO CỦA TÔI' : 'QUẢN LÝ CHỨNG TỪ — BIÊN BẢN NHẬP KHO') ?>
             </h4>
             <small class="text-muted">Biên bản xác nhận số lượng thực nhập được tạo tự động khi nhân viên lưu phiếu nhập kho.</small>
         </div>
@@ -43,28 +44,55 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
         </form>
     </div>
 
+    <?php if ($isAccountant || strtoupper($_SESSION['role'] ?? '') === 'OWNER'):
+        $__tabImpPending = false;
+        $__tabExpPending = false;
+        if (function_exists('getConnection') && ($__cw = @getConnection())) {
+            $__ri = @pg_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+            $__tabImpPending = $__ri && ((int)pg_fetch_result($__ri, 0, 'c') > 0);
+            $__re = @pg_query($__cw, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+            $__tabExpPending = $__re && ((int)pg_fetch_result($__re, 0, 'c') > 0);
+        }
+    ?>
+    <div class="d-flex gap-2 mb-3">
+        <a href="index.php?page=warehouse_records&record_type=IMPORT"
+           class="btn btn-sm fw-bold px-3 <?= !$isExportRec ? 'active' : '' ?>"
+           style="<?= !$isExportRec ? 'background-color:#212529 !important; color:#ffffff !important; border-color:#212529 !important;' : '' ?>">
+            <i class="fas fa-arrow-down me-1"></i>Biên bản nhập kho
+            <span id="tab-badge-rec-import" class="badge rounded-pill bg-danger ms-1 <?= $__tabImpPending ? '' : 'd-none' ?>">!</span>
+        </a>
+        <a href="index.php?page=warehouse_records&record_type=EXPORT"
+           class="btn btn-sm fw-bold px-3 <?= $isExportRec ? 'active' : '' ?>"
+           style="<?= $isExportRec ? 'background-color:#212529 !important; color:#ffffff !important; border-color:#212529 !important;' : '' ?>">
+            <i class="fas fa-arrow-up me-1"></i>Biên bản xuất kho
+            <span id="tab-badge-rec-export" class="badge rounded-pill bg-danger ms-1 <?= $__tabExpPending ? '' : 'd-none' ?>">!</span>
+        </a>
+    </div>
+    <?php endif; ?>
+
     <?php if ($isAccountant): ?>
     <!-- KHU VỰC 1: LẬP BIÊN BẢN NHẬP KHO + ĐÍNH KÈM HÓA ĐƠN MUA HÀNG -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-dark text-white fw-bold py-2">
-            <i class="fas fa-plus-circle me-2 text-warning"></i>LẬP BIÊN BẢN NHẬP KHO
+            <i class="fas fa-plus-circle me-2 text-warning"></i><?= $isExportRec ? 'LẬP BIÊN BẢN XUẤT KHO' : 'LẬP BIÊN BẢN NHẬP KHO' ?>
         </div>
         <div class="card-body">
-            <form method="POST" action="index.php?page=workflow_create_warehouse_record" enctype="multipart/form-data" onsubmit="return confirm('Xác nhận lập Biên bản nhập kho và lưu hóa đơn mua hàng?');">
+            <form method="POST" action="index.php?page=workflow_create_warehouse_record" enctype="multipart/form-data" onsubmit="return confirm(<?= json_encode($isExportRec ? 'Xác nhận lập Biên bản xuất kho và cập nhật tồn kho?' : 'Xác nhận lập Biên bản nhập kho và lưu hóa đơn mua hàng?') ?>);">
+                <input type="hidden" name="record_type" value="<?= htmlspecialchars($record_type) ?>">
                 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
                     <div class="d-flex flex-wrap align-items-end gap-3 flex-grow-1">
                         <div class="position-relative" style="width: 260px; max-width: 100%;" id="rec_combo_wrap">
-                            <label class="form-label fw-bold small">Chọn Phiếu nhập (Chờ lập biên bản) <span class="text-danger">*</span></label>
+                            <label class="form-label fw-bold small"><?= $isExportRec ? 'Chọn Phiếu xuất (Chờ lập biên bản)' : 'Chọn Phiếu nhập (Chờ lập biên bản)' ?> <span class="text-danger">*</span></label>
                             <input type="hidden" name="ticket_id" id="rec_hidden_ticket_id" value="" required>
                             <div class="input-group input-group-sm">
-                                <input type="text" id="rec_ticket_code_input" class="form-control" placeholder="Nhập hoặc chọn mã phiếu (PN-...)" autocomplete="off" required onfocus="openRecCombo()" oninput="filterRecCombo(this.value)">
+                                <input type="text" id="rec_ticket_code_input" class="form-control" placeholder="<?= $isExportRec ? 'Nhập hoặc chọn mã phiếu (PX-...)' : 'Nhập hoặc chọn mã phiếu (PN-...)' ?>" autocomplete="off" required onfocus="openRecCombo()" oninput="filterRecCombo(this.value)">
                                 <button type="button" class="btn btn-outline-secondary" onclick="toggleRecCombo()" title="Mở danh sách">
                                     <i class="fas fa-chevron-down"></i>
                                 </button>
                             </div>
                             <div id="rec_combo_dropdown" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto; top: 100%;">
                                 <?php if (empty($pending_tickets)): ?>
-                                    <div class="list-group-item small text-muted">Không có phiếu nhập nào chờ lập biên bản.</div>
+                                    <div class="list-group-item small text-muted">Không có phiếu nào chờ lập biên bản.</div>
                                 <?php else: foreach ($pending_tickets as $pt): ?>
                                     <button type="button" class="list-group-item list-group-item-action py-1 px-2 small rec-combo-item" data-id="<?= (int)$pt['ticket_id'] ?>" data-code="<?= htmlspecialchars($pt['ticket_code']) ?>" onclick="pickRecCombo(<?= (int)$pt['ticket_id'] ?>, <?= htmlspecialchars(json_encode($pt['ticket_code']), ENT_QUOTES, 'UTF-8') ?>)">
                                         <?= htmlspecialchars($pt['ticket_code']) ?>
@@ -72,10 +100,12 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                                 <?php endforeach; endif; ?>
                             </div>
                         </div>
+                        <?php if (!$isExportRec): ?>
                         <div style="width: 260px; max-width: 100%;">
                             <label class="form-label fw-bold small">Đính kèm Hóa đơn mua hàng <span class="text-danger">*</span></label>
                             <input type="file" name="invoice_file" class="form-control form-control-sm" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" required>
                         </div>
+                        <?php endif; ?>
                         <div style="width: 250px; max-width: 100%;">
                             <label class="form-label fw-bold small">Ghi chú biên bản</label>
                             <textarea name="note" class="form-control form-control-sm" rows="1" placeholder="Nhập ghi chú (nếu có)..."></textarea>
@@ -83,7 +113,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                     </div>
                     <div>
                         <button type="submit" id="btn_submit_create_rec" class="btn btn-dark btn-sm fw-bold px-4" disabled>
-                            <i class="fas fa-clipboard-check me-1"></i>Lập Biên bản nhập kho
+                            <i class="fas fa-clipboard-check me-1"></i><?= $isExportRec ? 'Lập Biên bản xuất kho' : 'Lập Biên bản nhập kho' ?>
                         </button>
                     </div>
                 </div>
@@ -246,7 +276,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                     const empQty = Number(inp.dataset.emp);
                     if (accQty !== empQty) {
                         e.preventDefault();
-                        alert('Số lượng có chênh lệch với Nhân viên nhập kho, vui lòng kiểm tra lại');
+                        alert(<?= json_encode($isExportRec ? 'Số lượng có chênh lệch với Nhân viên xuất kho, vui lòng kiểm tra lại' : 'Số lượng có chênh lệch với Nhân viên nhập kho, vui lòng kiểm tra lại') ?>);
                         inp.focus();
                         return false;
                     }
@@ -265,12 +295,14 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                     <thead class="table-dark">
                         <tr>
                             <th class="text-start ps-3">Mã biên bản</th>
-                            <th>Phiếu nhập</th>
-                            <th>Đơn mua hàng</th>
-                            <th>Nhà cung cấp</th>
-                            <th>Nhân viên kiểm nhập</th>
+                            <th><?= $isExportRec ? 'Phiếu xuất' : 'Phiếu nhập' ?></th>
+                            <?php if (!$isExportRec): ?>
+                                <th>Đơn mua hàng</th>
+                            <?php endif; ?>
+                            <th><?= $isExportRec ? 'Loại phiếu xuất' : 'Nhà cung cấp' ?></th>
+                            <th><?= $isExportRec ? 'Nhân viên xuất kho' : 'Nhân viên kiểm nhập' ?></th>
                             <th>Ngày xác nhận</th>
-                            <th>SL yêu cầu / Thực nhập</th>
+                            <th><?= $isExportRec ? 'SL yêu cầu / Thực xuất' : 'SL yêu cầu / Thực nhập' ?></th>
                             <th>Trạng thái</th>
                             <th>Chênh lệch</th>
                             <th>Thao tác</th>
@@ -278,7 +310,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                     </thead>
                     <tbody>
                         <?php if (empty($records)): ?>
-                            <tr><td colspan="10" class="py-4 text-muted">Chưa có biên bản nhập kho nào.</td></tr>
+                            <tr><td colspan="<?= $isExportRec ? 9 : 10 ?>" class="py-4 text-muted">Chưa có biên bản nào.</td></tr>
                         <?php else: foreach ($records as $r):
                             $hasDiffFlag = (($r['has_diff'] ?? false) === 't' || ($r['has_diff'] ?? false) === true);
                             $isDiff = $hasDiffFlag || ($r['status'] === 'Có sai lệch') || ((int)$r['total_expected'] !== (int)$r['total_actual']);
@@ -286,8 +318,12 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                             <tr>
                                 <td class="text-start ps-3 fw-bold text-primary"><?= htmlspecialchars($r['record_code']) ?></td>
                                 <td class="fw-semibold"><?= htmlspecialchars($r['ticket_code']) ?></td>
-                                <td class="small text-muted"><?= htmlspecialchars($r['order_code'] ?: '-') ?></td>
-                                <td class="fw-semibold"><?= htmlspecialchars($r['supplier_name'] ?: '-') ?></td>
+                                <?php if (!$isExportRec): ?>
+                                    <td class="small text-muted"><?= htmlspecialchars($r['order_code'] ?: '-') ?></td>
+                                    <td class="fw-semibold"><?= htmlspecialchars($r['supplier_name'] ?: '-') ?></td>
+                                <?php else: ?>
+                                    <td class="fw-semibold"><?= htmlspecialchars($r['export_type'] ?: 'Xuất kho kiêm vận chuyển nội bộ') ?></td>
+                                <?php endif; ?>
                                 <td><?= htmlspecialchars($r['staff_name'] ?: '-') ?></td>
                                 <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($r['confirmed_at'])) ?></td>
                                 <td class="fw-bold">
@@ -338,7 +374,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fw-bold">
-                    <i class="fas fa-clipboard-check me-2 text-warning"></i>Chi tiết Biên bản nhập kho: <span id="rec_modal_code" class="text-warning">...</span>
+                    <i class="fas fa-clipboard-check me-2 text-warning"></i><span id="rec_detail_title_text">Chi tiết Biên bản nhập kho:</span> <span id="rec_modal_code" class="text-warning">...</span>
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -411,18 +447,23 @@ window.openRecordDetailModal = async function(recordId) {
             `;
         }).join('');
 
+        const isExpModal = String(r.record_type || '').toUpperCase() === 'EXPORT';
+        const titleEl = document.getElementById('rec_detail_title_text');
+        if (titleEl) titleEl.textContent = isExpModal ? 'Chi tiết Biên bản xuất kho:' : 'Chi tiết Biên bản nhập kho:';
         const bCls = r.status === 'Có sai lệch' ? 'bg-danger' : 'bg-success';
         bodyEl.innerHTML = `
             <div class="p-3 rounded mb-3 small" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);">
                 <div class="row g-2">
                     <div class="col-md-4 d-flex flex-column gap-1">
                         <div><strong>Mã biên bản:</strong> <span class="text-warning fw-bold">${esc(r.record_code)}</span></div>
-                        <div><strong>Mã phiếu nhập:</strong> ${esc(r.ticket_code)}</div>
-                        <div><strong>Mã đơn hàng:</strong> ${esc(r.order_code || '-')}</div>
+                        <div><strong>${isExpModal ? 'Mã phiếu xuất:' : 'Mã phiếu nhập:'}</strong> ${esc(r.ticket_code)}</div>
+                        ${isExpModal
+                            ? `<div><strong>Loại phiếu xuất:</strong> ${esc(r.export_type || 'Xuất kho kiêm vận chuyển nội bộ')}</div>`
+                            : `<div><strong>Mã đơn hàng:</strong> ${esc(r.order_code || '-')}</div>`}
                     </div>
                     <div class="col-md-4 d-flex flex-column gap-1">
                         <div><strong>Ngày lập biên bản:</strong> ${esc(fmtDt(r.confirmed_at))}</div>
-                        <div><strong>Nhân viên nhập:</strong> ${esc(r.staff_name || '-')}</div>
+                        <div><strong>${isExpModal ? 'Nhân viên xuất:' : 'Nhân viên nhập:'}</strong> ${esc(r.staff_name || '-')}</div>
                         <div><strong>Người lập biên bản:</strong> ${esc(r.accountant_name || '-')}</div>
                     </div>
                     <div class="col-md-4 d-flex flex-column gap-1">

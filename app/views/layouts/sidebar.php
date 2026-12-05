@@ -3,7 +3,20 @@ $page = $page ?? 'dashboard';
 $currentRole = isset($_SESSION['role']) ? strtoupper($_SESSION['role']) : '';
 $__accHasPendingPo = false;
 $__accHasPendingImp = false;
+$__accHasPendingExp = false;
 $__accHasPendingRec = false;
+$__accHasPendingRecExp = false;
+$__ownerHasPendingImpReq = false;
+$__ownerHasPendingExpReq = false;
+if ($currentRole === 'OWNER' && function_exists('getConnection')) {
+    $__c = @getConnection();
+    if ($__c) {
+        $__ro1 = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
+        $__ownerHasPendingImpReq = $__ro1 && ((int)pg_fetch_result($__ro1, 0, 'c') > 0);
+        $__ro2 = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests WHERE request_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ duyệt'");
+        $__ownerHasPendingExpReq = $__ro2 && ((int)pg_fetch_result($__ro2, 0, 'c') > 0);
+    }
+}
 if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
     $__c = @getConnection();
     if ($__c) {
@@ -11,12 +24,42 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
         $__accHasPendingPo = $__r && ((int)pg_fetch_result($__r, 0, 'c') > 0);
         $__r2 = @pg_query($__c, "SELECT COUNT(*) AS c FROM purchase_orders po LEFT JOIN tickets t ON t.order_id = po.order_id AND t.is_deleted = false WHERE t.ticket_id IS NULL AND po.status <> 'Đã tạo phiếu nhập'");
         $__accHasPendingImp = $__r2 && ((int)pg_fetch_result($__r2, 0, 'c') > 0);
+        $__r2e = @pg_query($__c, "SELECT COUNT(*) AS c FROM requests ir LEFT JOIN tickets t ON t.request_id = ir.request_id AND t.ticket_type = 'EXPORT' AND t.is_deleted = false WHERE ir.request_type = 'EXPORT' AND ir.is_deleted = false AND ir.status = 'Đã duyệt' AND t.ticket_id IS NULL");
+        $__accHasPendingExp = $__r2e && ((int)pg_fetch_result($__r2e, 0, 'c') > 0);
         $__r3 = @pg_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'IMPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
         $__accHasPendingRec = $__r3 && ((int)pg_fetch_result($__r3, 0, 'c') > 0);
+        $__r3e = @pg_query($__c, "SELECT COUNT(*) AS c FROM tickets WHERE ticket_type = 'EXPORT' AND is_deleted = false AND status = 'Chờ lập biên bản'");
+        $__accHasPendingRecExp = $__r3e && ((int)pg_fetch_result($__r3e, 0, 'c') > 0);
     }
 }
 ?>
 
+<style>
+    /* Toàn hệ thống: giữ nút dropdown cha luôn 1 hàng, không rớt mũi tên khi hover */
+    .sidebar .menu ul li a[data-bs-toggle="collapse"] {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        flex-wrap: nowrap !important;
+        gap: 6px;
+    }
+    .sidebar .menu ul li a[data-bs-toggle="collapse"] > span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .sidebar .menu ul li a[data-bs-toggle="collapse"]:hover {
+        padding-left: 15px !important;
+    }
+    /* Chức năng con đang chọn trên toàn sidebar: chỉ đổi chữ sang màu vàng, không khung sáng */
+    .sidebar .menu ul li a.ticket-link.ticket-active {
+        background-color: transparent !important;
+        color: #ffc107 !important;
+        font-weight: 700 !important;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+    }
+</style>
 <aside class="sidebar">
     <div class="logo">
         SMART<br>WAREHOUSE
@@ -63,18 +106,18 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                 ?>
                 <li class="nav-item <?= $isOwnerApproveActive ? 'active' : '' ?>">
                     <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ownerApproveMenu" aria-expanded="false">
-                        <span>Duyệt phiếu <span id="nav-badge-owner-imports" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
+                        <span>Duyệt đề nghị <span id="nav-badge-owner-imports" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
                         <i class="fas fa-caret-down"></i>
                     </a>
                     <ul class="collapse list-unstyled ms-3 mt-2 <?= $isOwnerApproveActive ? 'show' : '' ?>" id="ownerApproveMenu">
                         <li class="mb-2">
                             <a href="index.php?page=owner_imports&req_type=IMPORT" class="ticket-link <?= ($isOwnerApproveActive && $ownerReqType !== 'EXPORT') ? 'ticket-active' : '' ?>">
-                                + Duyệt phiếu nhập
+                                + Duyệt đề nghị nhập <span id="nav-badge-owner-imp-req" class="badge rounded-pill bg-danger ms-1 <?= $__ownerHasPendingImpReq ? '' : 'd-none' ?>">!</span>
                             </a>
                         </li>
                         <li class="mb-2">
                             <a href="index.php?page=owner_imports&req_type=EXPORT" class="ticket-link <?= ($isOwnerApproveActive && $ownerReqType === 'EXPORT') ? 'ticket-active' : '' ?>">
-                                + Duyệt phiếu xuất
+                                + Duyệt đề nghị xuất <span id="nav-badge-owner-exp-req" class="badge rounded-pill bg-danger ms-1 <?= $__ownerHasPendingExpReq ? '' : 'd-none' ?>">!</span>
                             </a>
                         </li>
                     </ul>
@@ -117,7 +160,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                         </li>
                         <li class="mb-2">
                             <a href="index.php?page=warehouse_records&record_type=IMPORT" class="ticket-link <?= $page === 'warehouse_records' ? 'ticket-active' : '' ?>">
-                                + Biên bản nhập kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingRec ? '' : 'd-none' ?>">!</span>
+                                + Biên bản kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= ($__accHasPendingRec || $__accHasPendingRecExp) ? '' : 'd-none' ?>">!</span>
                             </a>
                         </li>
                         <li class="mb-2">
@@ -135,7 +178,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
             <?php if ($currentRole === 'ACCOUNTANT'): ?>
                 <li class="nav-item <?= $page === 'ticket_create' ? 'active' : '' ?>">
                     <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#accTicketMenu" aria-expanded="false">
-                        <span>Quản lí phiếu <span id="nav-badge-acc-tickets" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingImp ? '' : 'd-none' ?>">!</span></span>
+                        <span>Quản lí phiếu kho <span id="nav-badge-acc-tickets" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingImp ? '' : 'd-none' ?>">!</span></span>
                         <i class="fas fa-caret-down"></i>
                     </a>
                     <ul class="collapse list-unstyled ms-3 mt-2 <?= $page === 'ticket_create' ? 'show' : '' ?>" id="accTicketMenu">
@@ -146,7 +189,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                         </li>
                         <li class="mb-2">
                             <a href="index.php?page=ticket_create&type=EXPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
-                                + Phiếu xuất kho
+                                + Phiếu xuất kho <span id="nav-badge-acc-exp" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingExp ? '' : 'd-none' ?>">!</span>
                             </a>
                         </li>
                     </ul>
@@ -169,7 +212,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                         </li>
                         <li class="mb-2">
                             <a href="index.php?page=warehouse_records&record_type=IMPORT" class="ticket-link <?= $page === 'warehouse_records' ? 'ticket-active' : '' ?>">
-                                + Biên bản nhập kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= $__accHasPendingRec ? '' : 'd-none' ?>">!</span>
+                                + Biên bản kho <span id="nav-badge-acc-rec" class="badge rounded-pill bg-danger ms-1 <?= ($__accHasPendingRec || $__accHasPendingRecExp) ? '' : 'd-none' ?>">!</span>
                             </a>
                         </li>
                         <li class="mb-2">
@@ -186,7 +229,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
 
             <?php if ($currentRole === 'MANAGER'): ?>
                 <!-- 3. QUẢN LÝ PHIẾU ĐỀ NGHỊ -->
-                <?php $isReqMenuActive = ($page === 'ticket_create' && (($_GET['type'] ?? '') === 'EXPORT' || ($_GET['view'] ?? 'request') === 'request')); ?>
+                <?php $isReqMenuActive = ($page === 'ticket_create' && ($_GET['view'] ?? 'request') === 'request'); ?>
                 <li class="nav-item <?= $isReqMenuActive ? 'active' : '' ?>">
                     <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ticketMenu" aria-expanded="false">
                         <span>Quản lý phiếu đề nghị <span id="nav-badge-mgr-req" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
@@ -195,19 +238,19 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                     <ul class="collapse list-unstyled ms-3 mt-2 <?= $isReqMenuActive ? 'show' : '' ?>" id="ticketMenu">
                         <li class="mb-2">
                             <a href="index.php?page=ticket_create&type=IMPORT&view=request" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? 'request') === 'request') ? 'ticket-active' : '' ?>">
-                                + Phiếu đề nghị nhập
+                                + Phiếu đề nghị nhập <span id="nav-badge-mgr-req-imp" class="badge rounded-pill bg-danger ms-1 d-none">!</span>
                             </a>
                         </li>
                         <li class="mb-2">
-                            <a href="index.php?page=ticket_create&type=EXPORT" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
-                                + Phiếu đề nghị xuất
+                            <a href="index.php?page=ticket_create&type=EXPORT&view=request" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT' && ($_GET['view'] ?? 'request') === 'request') ? 'ticket-active' : '' ?>">
+                                + Phiếu đề nghị xuất <span id="nav-badge-mgr-req-exp" class="badge rounded-pill bg-danger ms-1 d-none">!</span>
                             </a>
                         </li>
                     </ul>
                 </li>
 
                 <!-- 4. DANH SÁCH PHIẾU -->
-                <?php $isListMenuActive = ($page === 'purchase_orders' || ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? '') === 'warehouse')); ?>
+                <?php $isListMenuActive = ($page === 'purchase_orders' || ($page === 'ticket_create' && ($_GET['view'] ?? '') === 'warehouse')); ?>
                 <li class="nav-item <?= $isListMenuActive ? 'active' : '' ?>">
                     <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#mgrTicketListMenu" aria-expanded="false">
                         <span>Danh sách phiếu <span id="nav-badge-mgr-list" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
@@ -222,6 +265,11 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                         <li class="mb-2">
                             <a href="index.php?page=ticket_create&type=IMPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'IMPORT' && ($_GET['view'] ?? '') === 'warehouse') ? 'ticket-active' : '' ?>">
                                 + Danh sách phiếu nhập
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=EXPORT&view=warehouse" class="ticket-link <?= ($page === 'ticket_create' && ($_GET['type'] ?? '') === 'EXPORT' && ($_GET['view'] ?? '') === 'warehouse') ? 'ticket-active' : '' ?>">
+                                + Danh sách phiếu xuất
                             </a>
                         </li>
                     </ul>
@@ -244,10 +292,24 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
             <?php endif; ?>
 
             <?php if ($currentRole === 'STAFF'): ?>
-                <li class="<?= $page === 'warehouse_records' ? 'active' : '' ?>">
-                    <a href="index.php?page=warehouse_records&record_type=IMPORT">
-                        Biên bản nhập kho
+                <?php $isStaffRecActive = ($page === 'warehouse_records'); ?>
+                <li class="nav-item <?= $isStaffRecActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#staffRecMenu" aria-expanded="false">
+                        <span>Danh sách biên bản</span>
+                        <i class="fas fa-caret-down"></i>
                     </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isStaffRecActive ? 'show' : '' ?>" id="staffRecMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=warehouse_records&record_type=IMPORT" class="ticket-link <?= ($isStaffRecActive && strtoupper($_GET['record_type'] ?? 'IMPORT') === 'IMPORT') ? 'ticket-active' : '' ?>">
+                                + Biên bản nhập
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=warehouse_records&record_type=EXPORT" class="ticket-link <?= ($isStaffRecActive && strtoupper($_GET['record_type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Biên bản xuất
+                            </a>
+                        </li>
+                    </ul>
                 </li>
                 <li class="<?= $page === 'staff_ticket_history' ? 'active' : '' ?>">
                     <a href="index.php?page=staff_ticket_history">
@@ -309,9 +371,49 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
     const curUserId = <?= json_encode($__curUserId) ?>;
     if (!key || typeof Pusher === 'undefined') return;
 
+    const syncDropdownBadges = () => {
+        document.querySelectorAll('.sidebar li.nav-item').forEach(li => {
+            const collapseEl = li.querySelector('ul.collapse');
+            const parentLink = li.querySelector(':scope > a[data-bs-toggle="collapse"]');
+            if (!collapseEl || !parentLink) return;
+            const parentBadge = parentLink.querySelector('.badge');
+            const childBadges = Array.from(collapseEl.querySelectorAll('.badge'));
+            if (!parentBadge || childBadges.length === 0) return;
+
+            const hasAnyChildAlert = childBadges.some(b => b.dataset.hasAlert === '1' || !b.classList.contains('d-none'));
+            const isOpen = collapseEl.classList.contains('show');
+
+            if (isOpen) {
+                parentBadge.classList.add('d-none');
+                childBadges.forEach(b => {
+                    if (b.dataset.hasAlert === '1') b.classList.remove('d-none');
+                });
+            } else {
+                childBadges.forEach(b => b.classList.add('d-none'));
+                if (hasAnyChildAlert || parentBadge.dataset.hasAlert === '1') {
+                    parentBadge.classList.remove('d-none');
+                }
+            }
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.sidebar ul.collapse .badge:not(.d-none)').forEach(b => {
+            b.dataset.hasAlert = '1';
+        });
+        document.querySelectorAll('.sidebar ul.collapse').forEach(col => {
+            col.addEventListener('shown.bs.collapse', syncDropdownBadges);
+            col.addEventListener('hidden.bs.collapse', syncDropdownBadges);
+        });
+        syncDropdownBadges();
+    });
+
     const showBadge = (id) => {
         const el = document.getElementById(id);
-        if (el) el.classList.remove('d-none');
+        if (!el) return;
+        el.dataset.hasAlert = '1';
+        el.classList.remove('d-none');
+        syncDropdownBadges();
     };
     const isUserBusy = () => {
         if (document.querySelector('.modal.show')) return true;
@@ -332,8 +434,12 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
         ch.bind('workflow-updated', function(data) {
             const act = data && data.action ? data.action : '';
             if (act === 'import_created') {
-                showBadge('nav-badge-owner-imports');
-                softReloadIfOn(['owner_imports', 'accountant_requests']);
+                if (data && data.req_type === 'EXPORT') {
+                    showBadge('nav-badge-owner-exp-req');
+                } else {
+                    showBadge('nav-badge-owner-imp-req');
+                }
+                softReloadIfOn(['accountant_requests']);
             } else if (act === 'owner_reviewing') {
                 if (data && data.request_id) {
                     const row = document.getElementById('row-ticket-' + data.request_id);
@@ -354,9 +460,14 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
                 }
                 softReloadIfOn(['ticket_create', 'accountant_requests']);
             } else if (act === 'owner_approved' || act === 'owner_rejected' || act === 'import_approved' || act === 'import_rejected') {
-                showBadge('nav-badge-mgr-req');
                 showBadge('nav-badge-acc-docs');
-                showBadge('nav-badge-acc-po');
+                if (data && data.req_type === 'EXPORT') {
+                    showBadge('nav-badge-mgr-req-exp');
+                     showBadge('nav-badge-acc-exp');
+                } else {
+                    showBadge('nav-badge-mgr-req-imp');
+                    showBadge('nav-badge-acc-po');
+                }
                 softReloadIfOn(['ticket_create', 'purchase_orders', 'accountant_requests']);
             } else if (act === 'po_created') {
                 showBadge('nav-badge-acc-tickets');
@@ -367,8 +478,13 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
                 showBadge('nav-badge-mgr-list');
                 softReloadIfOn(['ticket_create', 'purchase_orders', 'staff_ticket_history']);
             } else if (act === 'import_confirmed') {
-                showBadge('nav-badge-acc-docs');
                 showBadge('nav-badge-acc-rec');
+                showBadge('tab-badge-rec-import');
+                showBadge('nav-badge-mgr-list');
+                softReloadIfOn(['warehouse_records', 'ticket_create', 'staff_ticket_history']);
+            } else if (act === 'export_confirmed') {
+                showBadge('nav-badge-acc-rec');
+                showBadge('tab-badge-rec-export');
                 showBadge('nav-badge-mgr-list');
                 softReloadIfOn(['warehouse_records', 'ticket_create', 'staff_ticket_history']);
             } else if (act === 'import_unlocked') {
@@ -387,7 +503,13 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
                 if (typeof window.loadMyImports === 'function') {
                     window.loadMyImports();
                 }
-                softReloadIfOn(['warehouse_records', 'purchase_invoices', 'ticket_create', 'staff_ticket_history']);
+                if (typeof window.loadMyImportTickets === 'function') {
+                    window.loadMyImportTickets();
+                }
+                if (typeof window.loadMyExportTickets === 'function') {
+                    window.loadMyExportTickets();
+                }
+                softReloadIfOn(['dashboard', 'products', 'warehouse_map', 'report', 'purchase_orders', 'warehouse_records', 'purchase_invoices', 'ticket_create', 'staff_ticket_history']);
             }
         });
 

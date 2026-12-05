@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            if (!confirm('Bạn có chắc chắn muốn LƯU phiếu này không? Dữ liệu phiếu sẽ không thể chỉnh sửa sau khi lưu.')) {
+            if (!confirm('Bạn có chắc chắn muốn LƯU phiếu này không? Dữ liệu phiếu sẽ không thể chỉnh sửa sau khi Duyệt.')) {
                 e.preventDefault();
             }
         });
@@ -363,17 +363,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     else if (st === 'Tạm ngừng' || st === 'Có sai lệch') stCls = 'bg-danger';
                     else if (st === 'Chờ lập biên bản') stCls = 'bg-primary';
                     else if (st === 'Đã hoàn thành') stCls = 'bg-success';
+                    const isExpTk = String(info.code || '').toUpperCase().startsWith('PX-');
                     headerBox.innerHTML = `
                         <div class="row g-3">
                             <div class="col-md-4 d-flex flex-column gap-1">
                                 <div><strong>Mã phiếu:</strong> <span class="text-warning fw-bold">${escH(info.code)}</span></div>
-                                <div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>
-                                <div><strong>Ngày tạo phiếu nhập:</strong> ${escH(info.created || '-')}</div>
+                                ${isExpTk ? '' : `<div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>`}
+                                <div><strong>${isExpTk ? 'Ngày tạo phiếu xuất:' : 'Ngày tạo phiếu nhập:'}</strong> ${escH(info.created || '-')}</div>
                             </div>
                             <div class="col-md-4 d-flex flex-column gap-1">
-                                <div><strong>Người tạo phiếu nhập:</strong> ${escH(info.creator || '-')}</div>
-                                <div><strong>Nhân viên nhập:</strong> ${escH(info.staff || '-')}</div>
-                                <div><strong>Ngày nhập:</strong> ${escH(info.completed || '-')}</div>
+                                <div><strong>${isExpTk ? 'Người tạo phiếu xuất:' : 'Người tạo phiếu nhập:'}</strong> ${escH(info.creator || '-')}</div>
+                                <div><strong>${isExpTk ? 'Nhân viên xuất:' : 'Nhân viên nhập:'}</strong> ${escH(info.staff || '-')}</div>
+                                <div><strong>${isExpTk ? 'Ngày xuất:' : 'Ngày nhập:'}</strong> ${escH(info.completed || '-')}</div>
                             </div>
                             <div class="col-md-4 d-flex flex-column gap-1">
                                 <div><strong>Trạng thái:</strong> <span class="badge ${stCls}">${escH(st)}</span></div>

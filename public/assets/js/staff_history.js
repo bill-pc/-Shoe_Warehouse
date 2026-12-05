@@ -28,11 +28,12 @@ document.addEventListener('DOMContentLoaded', function () {
             else if (st === 'Tạm ngừng' || st === 'Có sai lệch') stCls = 'bg-danger';
             else if (st === 'Chờ lập biên bản') stCls = 'bg-primary';
             else if (st === 'Đã hoàn thành') stCls = 'bg-success';
+            const isExpTk = String(ticketType).toUpperCase() === 'EXPORT' || String(info.code || '').toUpperCase().startsWith('PX-');
             headerBox.innerHTML = `
                 <div class="row g-3">
                     <div class="col-md-4 d-flex flex-column gap-1">
                         <div><strong>Mã phiếu:</strong> <span class="text-warning fw-bold">${escH(info.code)}</span></div>
-                        <div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>
+                        ${isExpTk ? '' : `<div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>`}
                         <div><strong>Ngày tạo phiếu:</strong> ${escH(info.created || '-')}</div>
                     </div>
                     <div class="col-md-4 d-flex flex-column gap-1">

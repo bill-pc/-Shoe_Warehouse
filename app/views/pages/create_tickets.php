@@ -1,12 +1,13 @@
 <?php include __DIR__ . '/../layouts/topbar.php'; ?>
 <?php
 $type = $type ?? 'IMPORT';
-$importView = ($type === 'IMPORT') ? ($_GET['view'] ?? 'request') : 'export';
+$importView = $_GET['view'] ?? (($type === 'IMPORT') ? 'request' : 'warehouse');
 $staffs = $staffs ?? [];
 $owners = $owners ?? [];
 $suppliers = $suppliers ?? [];
 $approved_requests = $approved_requests ?? [];
 $available_orders = $available_orders ?? [];
+$available_export_requests = $available_export_requests ?? [];
 $isAccRole = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
 $brands = $brands ?? [];
 $suggestions = $suggestions ?? [];
@@ -71,7 +72,7 @@ foreach ($suggestions as $s) {
                         alert("<?= $msgText ?>");
                     <?php endif; ?>
 
-                    window.history.replaceState(null, null, window.location.pathname + "?page=ticket_create&type=<?= $type ?>");
+                    window.history.replaceState(null, null, window.location.pathname + "?page=ticket_create&type=<?= $type ?>&view=<?= htmlspecialchars($importView) ?>");
                 }, 100);
             });
         </script>
@@ -306,13 +307,128 @@ foreach ($suggestions as $s) {
     </script>
     <?php endif; ?>
 
-    <!-- KHU VỰC 2: FORM TẠO PHIẾU (Ẩn đối với màn hình Phiếu nhập kho vì đã tạo qua Đơn mua hàng, hoặc khi Chủ cửa hàng chỉ xem danh sách) -->
-    <?php if (!($type === 'IMPORT' && $importView === 'warehouse') && strtoupper($_SESSION['role'] ?? '') !== 'OWNER'): ?>
+    <!-- KHU VỰC 1B: KẾ TOÁN TẠO PHIẾU XUẤT KHO TỪ PHIẾU ĐỀ NGHỊ XUẤT ĐÃ DUYỆT -->
+    <?php if ($type === 'EXPORT' && $importView === 'warehouse' && $isAccRole): ?>
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-dark text-white fw-bold py-2">
+            <i class="fas fa-plus-circle me-2 text-warning"></i>TẠO PHIẾU XUẤT KHO TỪ PHIẾU ĐỀ NGHỊ XUẤT ĐÃ DUYỆT
+        </div>
+        <div class="card-body">
+            <form method="POST" action="index.php?page=workflow_create_export_ticket_from_req">
+                <div class="row g-3 align-items-end mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small mb-1">Chọn Phiếu đề nghị xuất đã duyệt *</label>
+                        <select name="request_id" id="exp_req_select" class="form-select form-select-sm" required onchange="loadExportRequestPreview(this.value)">
+                            <option value="">-- Chọn phiếu đề nghị xuất (<?= count($available_export_requests) ?> chờ tạo) --</option>
+                            <?php foreach ($available_export_requests as $er): ?>
+                                <option value="<?= (int)$er['request_id'] ?>">
+                                    <?= htmlspecialchars($er['request_code']) ?> — <?= htmlspecialchars($er['export_type'] ?: 'Xuất kho') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small mb-1">Nhân viên thực hiện xuất *</label>
+                        <select name="staff_id" class="form-select form-select-sm" required>
+                            <option value="">-- Chọn nhân viên --</option>
+                            <?php foreach ($staffs as $st): ?>
+                                <option value="<?= (int)$st['user_id'] ?>"><?= htmlspecialchars($st['full_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small mb-1">Ghi chú phiếu xuất</label>
+                        <textarea name="note" class="form-control form-control-sm" rows="1" placeholder="Ghi chú (nếu có)..."></textarea>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" id="btn_submit_create_exp" class="btn btn-dark btn-sm fw-bold w-100" disabled>
+                            <i class="fas fa-check me-1"></i>Tạo phiếu xuất
+                        </button>
+                    </div>
+                </div>
+                <div id="exp_req_preview" class="d-none">
+                    <div class="p-2 px-3 rounded bg-light border small mb-2 row g-2 mx-0">
+                        <div class="col-md-3"><strong>Mã đề nghị:</strong> <span id="exp_prev_code">-</span></div>
+                        <div class="col-md-3"><strong>Loại phiếu:</strong> <span id="exp_prev_type">-</span></div>
+                        <div class="col-md-3"><strong>Địa chỉ nhận:</strong> <span id="exp_prev_addr">-</span></div>
+                        <div class="col-md-3"><strong>Người duyệt:</strong> <span id="exp_prev_app">-</span></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle text-center mb-0">
+                            <thead class="table-secondary">
+                                <tr>
+                                    <th width="56">Ảnh</th>
+                                    <th>Mã SKU</th>
+                                    <th>Hãng</th>
+                                    <th class="text-start">Tên sản phẩm</th>
+                                    <th>Biến thể</th>
+                                    <th width="80">SL xuất</th>
+                                </tr>
+                            </thead>
+                            <tbody id="exp_prev_tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+    window.loadExportRequestPreview = async function(reqId) {
+        const area = document.getElementById('exp_req_preview');
+        const tbody = document.getElementById('exp_prev_tbody');
+        const btn = document.getElementById('btn_submit_create_exp');
+        if (!area || !tbody || !btn) return;
+        if (!reqId) {
+            area.classList.add('d-none');
+            tbody.innerHTML = '';
+            btn.disabled = true;
+            return;
+        }
+        btn.disabled = true;
+        area.classList.remove('d-none');
+        tbody.innerHTML = '<tr><td colspan="6" class="py-3 text-muted">Đang tải chi tiết phiếu đề nghị xuất...</td></tr>';
+        try {
+            const res = await fetch(`index.php?page=workflow_bundle_ajax&request_id=${reqId}`);
+            const json = await res.json();
+            if (json.status !== 'success' || !json.data.ticket) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-danger">Không thể tải phiếu đề nghị xuất.</td></tr>';
+                return;
+            }
+            const tk = json.data.ticket;
+            const details = json.data.details || [];
+            const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            document.getElementById('exp_prev_code').textContent = tk.request_code || tk.ticket_code || '-';
+            document.getElementById('exp_prev_type').textContent = tk.export_type || 'Xuất kho kiêm vận chuyển nội bộ';
+            document.getElementById('exp_prev_addr').textContent = tk.receiver_address || '-';
+            document.getElementById('exp_prev_app').textContent = tk.approved_by_name || '-';
+            tbody.innerHTML = details.map(it => {
+                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                return `<tr>
+                    <td class="p-1"><img src="${esc(img)}" class="rounded" style="width:40px;height:40px;object-fit:contain;"></td>
+                    <td class="small fw-bold">${esc(it.sku || 'N/A')}</td>
+                    <td class="small">${esc(it.brand)}</td>
+                    <td class="text-start fw-semibold">${esc(it.product_name)}</td>
+                    <td><span class="badge bg-light text-dark border">${esc(it.color)} - Size ${esc(it.size)}</span></td>
+                    <td class="fw-bold text-primary">${Number(it.quantity || 0)}</td>
+                </tr>`;
+            }).join('');
+            btn.disabled = false;
+        } catch (e) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-danger">Lỗi kết nối máy chủ!</td></tr>';
+        }
+    };
+    </script>
+    <?php endif; ?>
+
+    <!-- KHU VỰC 2: FORM TẠO PHIẾU (Ẩn đối với màn hình Phiếu nhập/xuất kho vì đã tạo qua Kế toán, hoặc khi Chủ cửa hàng chỉ xem danh sách) -->
+    <?php if ($importView !== 'warehouse' && strtoupper($_SESSION['role'] ?? '') !== 'OWNER'): ?>
     <div class="card shadow-sm border-0 mb-5">
         <div class="card-header bg-white border-bottom">
             <h4 class="mb-0 fw-bold">
                 <?php
-                if ($type === 'EXPORT') {
+                if ($type === 'EXPORT' && $importView === 'request') {
+                    echo 'TẠO PHIẾU ĐỀ NGHỊ XUẤT HÀNG';
+                } elseif ($type === 'EXPORT') {
                     echo 'TẠO PHIẾU XUẤT KHO';
                 } elseif ($importView === 'request') {
                     echo 'TẠO PHIẾU ĐỀ NGHỊ NHẬP HÀNG';
@@ -406,6 +522,49 @@ foreach ($suggestions as $s) {
                         <div class="col-md-8">
                             <label class="form-label fw-bold">Ghi chú</label>
                             <textarea name="note" class="form-control" rows="2" placeholder="Nhập ghi chú cho phiếu nhập kho (nếu có)..."></textarea>
+                        </div>
+                    </div>
+                <?php elseif ($type === 'EXPORT' && $importView === 'request'): ?>
+                    <!-- Giao diện 3A: TẠO PHIẾU ĐỀ NGHỊ XUẤT KHO -->
+                    <input type="hidden" name="batch_code" value="<?= htmlspecialchars($auto_batch) ?>">
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Mã Phiếu Đề Nghị Xuất (Tự sinh)</label>
+                            <input type="text" name="ticket_code" class="form-control bg-light fw-bold" value="<?= $auto_code ?>" readonly required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Người duyệt *</label>
+                            <select name="approved_id" class="form-select" required>
+                                <option value="">-- Chọn người duyệt --</option>
+                                <?php foreach ($owners as $own): ?>
+                                    <option value="<?= (int)$own['user_id'] ?>"><?= htmlspecialchars($own['full_name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Loại phiếu *</label>
+                            <select name="export_type" class="form-select" required>
+                                <option value="Xuất kho kiêm vận chuyển nội bộ">Xuất kho kiêm vận chuyển nội bộ</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Nhà sản xuất / Nhà cung cấp *</label>
+                            <select name="supplier_id" id="requestSupplierSelect" class="form-select" required onchange="filterBrandsBySupplier(this.value)">
+                                <option value="">-- Chọn nhà sản xuất --</option>
+                                <?php foreach ($suppliers as $sup): ?>
+                                    <option value="<?= (int)$sup['supplier_id'] ?>"><?= htmlspecialchars($sup['supplier_name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Địa chỉ nhận *</label>
+                            <textarea name="receiver_address" class="form-control" rows="1" required placeholder="Nhập địa chỉ nơi nhận hàng..."></textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Ghi chú</label>
+                            <textarea name="note" class="form-control" rows="1" placeholder="Nhập ghi chú đề nghị xuất (nếu có)..."></textarea>
                         </div>
                     </div>
                 <?php else: ?>
@@ -577,10 +736,12 @@ foreach ($suggestions as $s) {
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="mb-0 text-dark fw-bold">
             <?php
-            if ($type === 'IMPORT') {
-                echo $importView === 'request' ? 'DANH SÁCH PHIẾU ĐỀ NGHỊ NHẬP' : 'DANH SÁCH PHIẾU NHẬP KHO';
+            if ($importView === 'request') {
+                echo $type === 'EXPORT' ? 'DANH SÁCH PHIẾU ĐỀ NGHỊ XUẤT' : 'DANH SÁCH PHIẾU ĐỀ NGHỊ NHẬP';
+            } elseif ($type === 'IMPORT') {
+                echo 'DANH SÁCH PHIẾU NHẬP KHO';
             } else {
-                echo 'LỊCH SỬ PHIẾU XUẤT';
+                echo 'DANH SÁCH PHIẾU XUẤT KHO';
             }
             ?>
         </h4>
@@ -598,7 +759,7 @@ foreach ($suggestions as $s) {
                     <label class="small fw-bold">Trạng thái:</label>
                     <select name="filter_status" class="form-select form-select-sm">
                         <option value="">Tất cả</option>
-                        <?php if ($type === 'IMPORT' && $importView === 'request'): ?>
+                        <?php if ($importView === 'request'): ?>
                             <option value="Chờ duyệt" <?= $filter_status == 'Chờ duyệt' ? 'selected' : '' ?>>Chờ duyệt</option>
                             <option value="Đang xử lý" <?= $filter_status == 'Đang xử lý' ? 'selected' : '' ?>>Đang xử lý</option>
                             <option value="Từ chối duyệt" <?= $filter_status == 'Từ chối duyệt' ? 'selected' : '' ?>>Từ chối duyệt</option>
@@ -657,12 +818,14 @@ foreach ($suggestions as $s) {
                     <thead class="table-dark">
                         <tr>
                             <th class="ps-3 text-start">Mã Phiếu</th>
-                            <th><?= ($type === 'IMPORT' && $importView === 'request') ? 'Người tạo' : 'Lô hàng' ?></th>
+                            <?php if ($importView === 'request'): ?>
+                                <th>Người tạo</th>
+                            <?php endif; ?>
                             <th>Trạng thái</th>
                             <th>Ngày tạo</th>
-                            <th><?= ($type === 'IMPORT' && $importView === 'request') ? 'Người duyệt' : 'Nhân viên phụ trách' ?></th>
-                            <th><?= ($type === 'IMPORT' && $importView === 'request') ? 'TG Duyệt' : 'TG Hoàn thành' ?></th>
-                            <?php if ($type === 'IMPORT' && $importView === 'warehouse'): ?>
+                            <th><?= $importView === 'request' ? 'Người duyệt' : 'Nhân viên phụ trách' ?></th>
+                            <th><?= $importView === 'request' ? 'TG Duyệt' : 'TG Hoàn thành' ?></th>
+                            <?php if ($importView === 'warehouse'): ?>
                                 <th>Sai lệch</th>
                             <?php endif; ?>
                             <th>Thao tác</th>
@@ -677,15 +840,13 @@ foreach ($suggestions as $s) {
                             <?php foreach ($tickets as $t): ?>
                                 <tr id="row-ticket-<?= $t['ticket_id'] ?>">
                                     <td class="ps-3 fw-bold text-primary text-start"><?= htmlspecialchars($t['ticket_code']) ?></td>
-                                    <?php if ($type === 'IMPORT' && $importView === 'request'): ?>
+                                    <?php if ($importView === 'request'): ?>
                                         <td class="fw-semibold"><?= htmlspecialchars($t['manager_name'] ?: '-') ?></td>
-                                    <?php else: ?>
-                                        <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($t['batch_code'] ?? 'N/A') ?></span></td>
                                     <?php endif; ?>
 
                                     <td class="ticket-status-cell">
                                         <?php
-                                        if ($type === 'IMPORT' && $importView === 'request') {
+                                        if ($importView === 'request') {
                                             $dispStatus = in_array($t['status'], ['Chờ duyệt', 'Đang xử lý', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
                                             $bgClass = $dispStatus === 'Chờ duyệt' ? 'bg-warning text-dark' : ($dispStatus === 'Đang xử lý' ? 'bg-info text-dark' : ($dispStatus === 'Từ chối duyệt' ? 'bg-danger text-white' : 'bg-success text-white'));
                                         } else {
@@ -707,7 +868,7 @@ foreach ($suggestions as $s) {
 
                                     <td><?= date('d/m/Y H:i', strtotime($t['created_at'])) ?></td>
 
-                                    <?php if ($type === 'IMPORT' && $importView === 'request'): ?>
+                                    <?php if ($importView === 'request'): ?>
                                         <?php if (!empty($t['approved_by_name'])): ?>
                                             <td class="fw-bold"><i class="fas fa-user-shield text-primary"></i> <?= htmlspecialchars($t['approved_by_name']) ?></td>
                                         <?php else: ?>
@@ -731,7 +892,7 @@ foreach ($suggestions as $s) {
                                         <?php else: ?>
                                             <td class="text-muted fst-italic ticket-time-cell">-</td>
                                         <?php endif; ?>
-                                        <?php if ($type === 'IMPORT' && $importView === 'warehouse'): ?>
+                                        <?php if ($importView === 'warehouse'): ?>
                                             <td>
                                                 <?php if (($t['is_diff'] ?? false) === 't' || ($t['is_diff'] ?? false) === true): ?>
                                                     <i class="fas fa-check-square text-danger fs-5" title="Có sai lệch số lượng"></i>
@@ -741,7 +902,7 @@ foreach ($suggestions as $s) {
                                     <?php endif; ?>
 
                                     <td>
-                                        <?php if ($type === 'IMPORT' && $importView === 'request'): ?>
+                                        <?php if ($importView === 'request'): ?>
                                             <button type="button" class="btn btn-sm btn-outline-info"
                                                 onclick="openRequestDetailModal(<?= (int)$t['ticket_id'] ?>)"
                                                 title="Xem chi tiết phiếu đề nghị">
@@ -948,8 +1109,8 @@ foreach ($suggestions as $s) {
                         <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                     </a>
                 <?php endif; ?>
-                <?php if (strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT' && $type === 'IMPORT' && $importView === 'warehouse'): ?>
-                    <form id="unlockImportForm" method="POST" action="index.php?page=workflow_unlock_import_ticket" class="d-none m-0" onsubmit="return confirm('Mở khóa phiếu nhập kho này để nhân viên chỉnh sửa lại số lượng/vị trí?');">
+                <?php if (strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT' && $importView === 'warehouse'): ?>
+                    <form id="unlockImportForm" method="POST" action="index.php?page=<?= $type === 'EXPORT' ? 'workflow_unlock_export_ticket' : 'workflow_unlock_import_ticket' ?>" class="d-none m-0" onsubmit="return confirm('Mở khóa phiếu kho này để nhân viên chỉnh sửa lại số lượng/vị trí?');">
                         <input type="hidden" name="ticket_id" id="unlock_ticket_id" value="">
                         <button type="submit" class="btn btn-sm btn-outline-dark fw-bold">
                             <i class="fas fa-unlock me-1"></i>Mở khóa cho NV sửa
@@ -1229,7 +1390,7 @@ window.openRequestDetailModal = async function(ticketId) {
 <div class="modal fade" id="editRequestModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
         <div class="modal-content">
-            <form id="editRequestForm" method="POST" action="index.php?page=workflow_update_import_request">
+            <form id="editRequestForm" method="POST" action="index.php?page=<?= $type === 'EXPORT' ? 'workflow_update_export_request' : 'workflow_update_import_request' ?>">
                 <input type="hidden" name="request_id" id="edit_req_id" value="">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">
@@ -1257,17 +1418,34 @@ window.openRequestDetailModal = async function(ticketId) {
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label small fw-bold text-white-50">Đơn vị mua hàng *</label>
-                                <input type="text" name="buyer_unit" id="edit_req_buyer_unit" class="form-control form-control-sm bg-dark text-white border-secondary" required>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label small fw-bold text-white-50">Địa chỉ *</label>
-                                <textarea name="buyer_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
-                            </div>
+                            <?php if ($type === 'EXPORT'): ?>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-white-50">Đơn vị xuất *</label>
+                                    <input type="text" name="buyer_unit" id="edit_req_buyer_unit" class="form-control form-control-sm bg-dark text-white border-secondary" value="Cửa hàng Giày" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-white-50">Loại xuất *</label>
+                                    <select name="export_type" id="edit_req_export_type" class="form-select form-select-sm bg-dark text-white border-secondary" required>
+                                        <option value="Xuất kho kiêm vận chuyển nội bộ">Xuất kho kiêm vận chuyển nội bộ</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-white-50">Địa chỉ nhận *</label>
+                                    <textarea name="receiver_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
+                                </div>
+                            <?php else: ?>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-white-50">Đơn vị mua hàng *</label>
+                                    <input type="text" name="buyer_unit" id="edit_req_buyer_unit" class="form-control form-control-sm bg-dark text-white border-secondary" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold text-white-50">Địa chỉ *</label>
+                                    <textarea name="buyer_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
+                                </div>
+                            <?php endif; ?>
                             <div class="col-md-4">
                                 <label class="form-label small fw-bold text-white-50">Ghi chú</label>
-                                <input type="text" name="note" id="edit_req_note" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Ghi chú đề nghị...">
+                                <textarea name="note" id="edit_req_note" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" placeholder="Ghi chú đề nghị..."></textarea>
                             </div>
                         </div>
 
@@ -1297,7 +1475,7 @@ window.openRequestDetailModal = async function(ticketId) {
                                 </div>
                                 <div class="col-md-1">
                                     <label class="form-label small mb-1 text-white-50">SL</label>
-                                    <input type="number" id="edit_add_qty" class="form-control form-control-sm bg-dark text-white border-secondary text-center" min="1" value="1">
+                                    <input type="number" id="edit_add_qty" class="form-control form-control-sm bg-dark text-white border-secondary text-center" min="1" placeholder="SL">
                                 </div>
                                 <div class="col-md-2">
                                     <button type="button" id="edit_btn_add_item" class="btn btn-sm btn-warning fw-bold w-100">
@@ -1305,6 +1483,7 @@ window.openRequestDetailModal = async function(ticketId) {
                                     </button>
                                 </div>
                             </div>
+                            <div id="edit_add_stock_info" class="small text-info mt-2 d-none"></div>
                         </div>
 
                         <div class="table-responsive">
@@ -1468,19 +1647,43 @@ window.openRequestDetailModal = async function(ticketId) {
                 vSel.disabled = true;
                 if (!pid) { vSel.innerHTML = '<option value="">Chọn Mẫu trước</option>'; return; }
                 try {
-                    const res = await fetch(`index.php?page=tickets&action=get_variants&product_id=${pid}&type=IMPORT`);
+                    const editReqType = <?= json_encode($type) ?>;
+                    const res = await fetch(`index.php?page=tickets&action=get_variants&product_id=${pid}&type=${editReqType}`);
                     const data = await res.json();
                     const variants = Array.isArray(data) ? data : (data.variants || []);
-                    const prodImg = (!Array.isArray(data) && data.image) ? data.image : '';
+                    const prodImg = (!Array.isArray(data) && (data.product_image || data.image)) ? (data.product_image || data.image) : '';
+                    const stockInfoEl = document.getElementById('edit_add_stock_info');
+                    if (stockInfoEl) { stockInfoEl.classList.add('d-none'); stockInfoEl.innerHTML = ''; }
                     vSel.innerHTML = '<option value="">-- Chọn Biến thể --</option>' +
                         variants.map(v => {
                             const price = Number(v.import_price || 0);
-                            return `<option value="${v.variant_id}" data-sku="${esc(v.sku || '')}" data-color="${esc(v.color || '')}" data-size="${esc(v.size || '')}" data-price="${price}" data-img="${esc(v.image || prodImg)}">${esc(v.color)} - Size ${esc(v.size)} (${price.toLocaleString('vi-VN')} đ)</option>`;
+                            const vImg = v.product_image || v.image || prodImg || '';
+                            const avail = (v.available_stock !== undefined && v.available_stock !== null)
+                                ? Number(v.available_stock)
+                                : Math.max(0, Number(v.stock || 0) - Number(v.reserved_stock || 0));
+                            return `<option value="${v.variant_id}" data-sku="${esc(v.sku || '')}" data-color="${esc(v.color || '')}" data-size="${esc(v.size || '')}" data-price="${price}" data-img="${esc(vImg)}" data-stock="${avail}">${esc(v.color)} - Size ${esc(v.size)} (Tồn: ${avail} đôi | ${price.toLocaleString('vi-VN')} đ)</option>`;
                         }).join('');
                     vSel.disabled = false;
                 } catch (e) {
                     vSel.innerHTML = '<option value="">Lỗi tải biến thể</option>';
                 }
+            });
+        }
+
+        if (vSel) {
+            vSel.addEventListener('change', function() {
+                const stockInfoEl = document.getElementById('edit_add_stock_info');
+                if (!stockInfoEl) return;
+                if (!this.value) {
+                    stockInfoEl.classList.add('d-none');
+                    stockInfoEl.innerHTML = '';
+                    return;
+                }
+                const opt = this.options[this.selectedIndex];
+                const avail = Number(opt?.dataset?.stock || 0);
+                const price = Number(opt?.dataset?.price || 0);
+                stockInfoEl.innerHTML = `<i class="fas fa-boxes me-1"></i>Tồn kho khả dụng hiện tại: <strong class="text-warning">${avail} đôi</strong> &nbsp;|&nbsp; Đơn giá: <strong>${price.toLocaleString('vi-VN')} đ</strong>`;
+                stockInfoEl.classList.remove('d-none');
             });
         }
 
@@ -1497,7 +1700,13 @@ window.openRequestDetailModal = async function(ticketId) {
                     alert('⚠️ Sản phẩm này chưa được gán giá nhập (0 đ)! Vui lòng vào Quản lý giá sản phẩm để thiết lập giá trước.');
                     return;
                 }
-                const qty = Math.max(1, parseInt(document.getElementById('edit_add_qty')?.value || '1', 10) || 1);
+                const rawQty = parseInt(document.getElementById('edit_add_qty')?.value || '', 10);
+                if (!rawQty || rawQty <= 0) {
+                    alert('Vui lòng nhập số lượng hợp lệ (> 0)!');
+                    document.getElementById('edit_add_qty')?.focus();
+                    return;
+                }
+                const qty = rawQty;
                 const existing = editItems.find(x => Number(x.variant_id) === vid);
                 if (existing) {
                     existing.quantity = Number(existing.quantity || 0) + qty;
@@ -1515,7 +1724,7 @@ window.openRequestDetailModal = async function(ticketId) {
                     });
                 }
                 renderEditItems();
-                document.getElementById('edit_add_qty').value = 1;
+                document.getElementById('edit_add_qty').value = '';
             });
         }
 
@@ -1571,8 +1780,12 @@ window.openRequestDetailModal = async function(ticketId) {
             }
             document.getElementById('edit_req_supplier').value = tk.supplier_name || '-';
             document.getElementById('edit_req_approved_id').value = tk.approved_id || '';
-            document.getElementById('edit_req_buyer_unit').value = tk.buyer_unit || 'Cửa hàng Giày';
-            document.getElementById('edit_req_buyer_address').value = tk.buyer_address || '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM';
+            const buEl = document.getElementById('edit_req_buyer_unit');
+            if (buEl) buEl.value = tk.buyer_unit || 'Cửa hàng Giày';
+            const expTypeEl = document.getElementById('edit_req_export_type');
+            if (expTypeEl) expTypeEl.value = tk.export_type || 'Xuất kho kiêm vận chuyển nội bộ';
+            const addrEl = document.getElementById('edit_req_buyer_address');
+            if (addrEl) addrEl.value = (tk.request_type === 'EXPORT') ? (tk.receiver_address || '') : (tk.buyer_address || '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM');
             document.getElementById('edit_req_note').value = tk.note || '';
             currentSupplierId = Number(tk.supplier_id || 0);
             filterEditBrands(currentSupplierId);

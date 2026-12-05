@@ -79,14 +79,39 @@ aside.sidebar {
     padding-left: 20px !important;
 }
 
-/* Trạng thái Active cho mục chính */
-.menu ul li.active > a {
-    background-color: rgba(255, 255, 255, 0.05) !important;
+/* Giữ nút dropdown cha luôn 1 hàng, không rớt mũi tên xuống dòng khi hover */
+.menu ul li a.d-flex {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 6px;
+}
+.menu ul li a.d-flex > span {
+    white-space: nowrap;
+}
+.menu ul li a.d-flex:hover {
+    padding-left: 15px !important;
+}
+
+/* Trạng thái Active cho mục chính & mục cha dropdown đang mở/đang chọn */
+.menu ul li.active > a,
+.menu ul li > a[aria-expanded="true"] {
+    background-color: rgba(255, 255, 255, 0.12) !important;
     color: #ffffff !important;
     font-weight: bold;
-    border: 1px solid rgba(165, 165, 165, 0.3) !important;
-    box-shadow: 0 0 15px rgba(122, 122, 122, 0.15), inset 0 0 5px rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.12), inset 0 0 6px rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(5px);
+}
+
+/* Chức năng con đang chọn chỉ đổi chữ sang màu vàng, không đóng khung sáng */
+.menu ul li a.ticket-link.ticket-active {
+    background-color: transparent !important;
+    color: #ffc107 !important;
+    font-weight: 700 !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
 }
 
 /* Style riêng cho các link con trong Dropdown Phiếu Kho */
