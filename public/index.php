@@ -166,6 +166,12 @@ if (isset($_GET['page'])) {
         exit;
     }
 
+    if ($_GET['page'] === 'workflow_export_import_ticket_pdf') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->exportImportTicketPdf();
+        exit;
+    }
+
     if ($_GET['page'] === 'workflow_export_reconciliation_pdf') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->exportReconciliationPdf();
@@ -411,6 +417,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleOwnerReject();
         exit;
+    } elseif ($page === 'workflow_update_import_request') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUpdateImportRequest();
+        exit;
     } elseif ($page === 'workflow_reconcile') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleReconcile();
@@ -431,6 +441,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleUpdateSupplier();
         exit;
+    } elseif ($page === 'workflow_supplier_toggle') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleToggleSupplierStatus();
+        exit;
     } elseif ($page === 'workflow_supplier_delete') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleDeleteSupplier();
@@ -450,6 +464,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($page === 'workflow_create_warehouse_record') {
         require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
         (new ImportWorkflowController())->handleCreateWarehouseRecord();
+        exit;
+    } elseif ($page === 'workflow_unlock_import_ticket') {
+        require_once __DIR__ . '/../app/controllers/ImportWorkflowController.php';
+        (new ImportWorkflowController())->handleUnlockImportTicket();
         exit;
     }
 

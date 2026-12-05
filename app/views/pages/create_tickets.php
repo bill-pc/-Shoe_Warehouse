@@ -182,7 +182,7 @@ foreach ($suggestions as $s) {
                 <div id="imp_order_preview" class="d-none">
                     <div class="p-2 px-3 rounded bg-light border small mb-2 row g-2 mx-0">
                         <div class="col-md-3"><strong>Người lập đơn:</strong> <span id="imp_prev_creator">-</span></div>
-                        <div class="col-md-3"><strong>Phiếu đề nghị:</strong> <span id="imp_prev_req">-</span></div>
+                        <div class="col-md-3"><strong>Mã đơn hàng:</strong> <span id="imp_prev_req">-</span></div>
                         <div class="col-md-3"><strong>Ngày lập đơn hàng:</strong> <span id="imp_prev_date">-</span></div>
                         <div class="col-md-3"><strong>Ghi chú:</strong> <span id="imp_prev_note">-</span></div>
                     </div>
@@ -275,7 +275,7 @@ foreach ($suggestions as $s) {
                 return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
             };
             document.getElementById('imp_prev_creator').textContent = po.created_by_name || '-';
-            document.getElementById('imp_prev_req').textContent = po.request_code || '-';
+            document.getElementById('imp_prev_req').textContent = po.order_code || '-';
             document.getElementById('imp_prev_date').textContent = fmtDt(po.created_at);
             document.getElementById('imp_prev_note').textContent = po.note || '-';
             let grandTotal = 0;
@@ -306,8 +306,8 @@ foreach ($suggestions as $s) {
     </script>
     <?php endif; ?>
 
-    <!-- KHU VỰC 2: FORM TẠO PHIẾU (Ẩn đối với màn hình Phiếu nhập kho vì đã tạo qua Đơn mua hàng) -->
-    <?php if (!($type === 'IMPORT' && $importView === 'warehouse')): ?>
+    <!-- KHU VỰC 2: FORM TẠO PHIẾU (Ẩn đối với màn hình Phiếu nhập kho vì đã tạo qua Đơn mua hàng, hoặc khi Chủ cửa hàng chỉ xem danh sách) -->
+    <?php if (!($type === 'IMPORT' && $importView === 'warehouse') && strtoupper($_SESSION['role'] ?? '') !== 'OWNER'): ?>
     <div class="card shadow-sm border-0 mb-5">
         <div class="card-header bg-white border-bottom">
             <h4 class="mb-0 fw-bold">
@@ -346,7 +346,7 @@ foreach ($suggestions as $s) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Nhà cung cấp *</label>
-                            <select name="supplier_id" class="form-select" required>
+                            <select name="supplier_id" id="requestSupplierSelect" class="form-select" required onchange="filterBrandsBySupplier(this.value)">
                                 <option value="">-- Chọn nhà cung cấp --</option>
                                 <?php foreach ($suppliers as $sup): ?>
                                     <option value="<?= (int)$sup['supplier_id'] ?>"><?= htmlspecialchars($sup['supplier_name']) ?></option>
@@ -355,7 +355,15 @@ foreach ($suggestions as $s) {
                         </div>
                     </div>
                     <div class="row mb-4">
-                        <div class="col-md-8">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Đơn vị mua hàng *</label>
+                            <input type="text" name="buyer_unit" class="form-control" value="Cửa hàng Giày" required placeholder="Nhập tên đơn vị mua hàng...">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Địa chỉ *</label>
+                            <textarea name="buyer_address" class="form-control" rows="1" required placeholder="Nhập địa chỉ đơn vị mua hàng...">12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM</textarea>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-bold">Ghi chú đề nghị</label>
                             <textarea name="note" class="form-control" rows="1" placeholder="Ghi chú thêm (nếu có)..."></textarea>
                         </div>
@@ -517,7 +525,7 @@ foreach ($suggestions as $s) {
                                     <select class="form-select brand-select" required>
                                         <option value="">Chọn Hãng</option>
                                         <?php foreach ($brands as $brand): ?>
-                                            <option value="<?= $brand['category_id'] ?>"><?= $brand['category_name'] ?></option>
+                                            <option value="<?= $brand['category_id'] ?>" data-supplier-id="<?= (int)($brand['supplier_id'] ?? 0) ?>"><?= $brand['category_name'] ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
@@ -556,8 +564,8 @@ foreach ($suggestions as $s) {
                 <?php endif; ?>
 
                 <div class="text-end mt-4">
-                    <button type="submit" name="save_ticket" class="btn btn-outline-dark px-5 fw-bold shadow">
-                        <i class="fas fa-save me-2"></i>LƯU PHIẾU KHO
+                    <button type="submit" name="save_ticket" class="btn btn-outline-dark btn-sm">
+                        <i class="fas fa-save me-2"></i>LƯU ĐỀ NGHỊ
                     </button>
                 </div>
             </form>
@@ -592,6 +600,7 @@ foreach ($suggestions as $s) {
                         <option value="">Tất cả</option>
                         <?php if ($type === 'IMPORT' && $importView === 'request'): ?>
                             <option value="Chờ duyệt" <?= $filter_status == 'Chờ duyệt' ? 'selected' : '' ?>>Chờ duyệt</option>
+                            <option value="Đang xử lý" <?= $filter_status == 'Đang xử lý' ? 'selected' : '' ?>>Đang xử lý</option>
                             <option value="Từ chối duyệt" <?= $filter_status == 'Từ chối duyệt' ? 'selected' : '' ?>>Từ chối duyệt</option>
                             <option value="Đã duyệt" <?= $filter_status == 'Đã duyệt' ? 'selected' : '' ?>>Đã duyệt</option>
                         <?php elseif ($type === 'IMPORT'): ?>
@@ -608,6 +617,23 @@ foreach ($suggestions as $s) {
                         <?php endif; ?>
                     </select>
                 </div>
+                <?php if ($type === 'IMPORT' && $importView === 'warehouse'):
+                    $filter_diff = $_GET['filter_diff'] ?? '';
+                    if ($filter_diff === 'diff') {
+                        $tickets = array_values(array_filter($tickets, fn($t) => ($t['is_diff'] ?? false) === 't' || ($t['is_diff'] ?? false) === true));
+                    } elseif ($filter_diff === 'match') {
+                        $tickets = array_values(array_filter($tickets, fn($t) => !(($t['is_diff'] ?? false) === 't' || ($t['is_diff'] ?? false) === true)));
+                    }
+                ?>
+                <div class="col-auto">
+                    <label class="small fw-bold">Chênh lệch:</label>
+                    <select name="filter_diff" class="form-select form-select-sm">
+                        <option value="">Tất cả</option>
+                        <option value="diff" <?= $filter_diff === 'diff' ? 'selected' : '' ?>>Có chênh lệch</option>
+                        <option value="match" <?= $filter_diff === 'match' ? 'selected' : '' ?>>Không chênh lệch</option>
+                    </select>
+                </div>
+                <?php endif; ?>
                 <div class="col-auto">
                     <label class="small fw-bold">Từ ngày:</label>
                     <input type="date" name="start_date" class="form-control form-control-sm" value="<?= $start_date ?>">
@@ -660,8 +686,8 @@ foreach ($suggestions as $s) {
                                     <td class="ticket-status-cell">
                                         <?php
                                         if ($type === 'IMPORT' && $importView === 'request') {
-                                            $dispStatus = in_array($t['status'], ['Chờ duyệt', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
-                                            $bgClass = $dispStatus === 'Chờ duyệt' ? 'bg-warning text-dark' : ($dispStatus === 'Từ chối duyệt' ? 'bg-danger text-white' : 'bg-success text-white');
+                                            $dispStatus = in_array($t['status'], ['Chờ duyệt', 'Đang xử lý', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
+                                            $bgClass = $dispStatus === 'Chờ duyệt' ? 'bg-warning text-dark' : ($dispStatus === 'Đang xử lý' ? 'bg-info text-dark' : ($dispStatus === 'Từ chối duyệt' ? 'bg-danger text-white' : 'bg-success text-white'));
                                         } else {
                                             $dispStatus = $t['status'];
                                             $bgClass = 'bg-secondary';
@@ -722,15 +748,11 @@ foreach ($suggestions as $s) {
                                                 <i class="fas fa-eye"></i>
                                             </button>
 
-                                            <?php if (in_array($t['status'], ['Chờ duyệt', 'Từ chối duyệt'], true)): ?>
-                                                <button type="button" class="btn btn-sm btn-warning btn-change-staff"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#changeStaffModal"
-                                                    data-ticket-id="<?= $t['ticket_id'] ?>"
-                                                    data-ticket-code="<?= $t['ticket_code'] ?>"
-                                                    data-staff-name="<?= htmlspecialchars($t['approved_by_name'] ?? 'Chưa chỉ định') ?>"
-                                                    title="Đổi người duyệt">
-                                                    <i class="fas fa-user-edit"></i>
+                                            <?php if ($t['status'] === 'Chờ duyệt'): ?>
+                                                <button type="button" class="btn btn-sm btn-warning"
+                                                    onclick="openEditRequestModal(<?= (int)$t['ticket_id'] ?>)"
+                                                    title="Sửa phiếu đề nghị">
+                                                    <i class="fas fa-edit"></i>
                                                 </button>
 
                                                 <form action="index.php?page=ticket_create" method="POST" class="d-inline form-delete-ticket" onsubmit="return confirm('Chắc chắn xóa phiếu đề nghị này?');">
@@ -747,7 +769,14 @@ foreach ($suggestions as $s) {
                                             <button type="button" class="btn btn-sm btn-outline-info btn-view-details"
                                                 data-bs-toggle="modal" data-bs-target="#ticketDetailModal"
                                                 data-ticket-id="<?= $t['ticket_id'] ?>"
-                                                data-ticket-code="<?= $t['ticket_code'] ?>"
+                                                data-ticket-code="<?= htmlspecialchars($t['ticket_code'] ?? '') ?>"
+                                                data-ticket-status="<?= htmlspecialchars($t['status'] ?? '') ?>"
+                                                data-ticket-order="<?= htmlspecialchars($t['order_code'] ?? '') ?>"
+                                                data-ticket-created="<?= !empty($t['created_at']) ? date('d/m/Y H:i', strtotime($t['created_at'])) : '-' ?>"
+                                                data-ticket-completed="<?= !empty($t['completed_at']) ? date('d/m/Y H:i', strtotime($t['completed_at'])) : '-' ?>"
+                                                data-ticket-creator="<?= htmlspecialchars($t['accountant_name'] ?? $t['manager_name'] ?? '-') ?>"
+                                                data-ticket-staff="<?= htmlspecialchars($t['staff_name'] ?? '-') ?>"
+                                                data-ticket-note="<?= htmlspecialchars($t['note'] ?? '-') ?>"
                                                 title="Xem chi tiết">
                                                 <i class="fas fa-eye"></i>
                                             </button>
@@ -761,15 +790,21 @@ foreach ($suggestions as $s) {
                                                 </button>
                                             <?php endif; ?>
 
-                                            <?php if (in_array($t['status'], ['Chờ xử lý', 'Tạm ngừng', 'Chờ nhập hàng'], true)): ?>
+                                            <?php
+                                            $curRoleUp = strtoupper($_SESSION['role'] ?? '');
+                                            $canEditWarehouseTicket = ($curRoleUp !== 'OWNER') && !($type === 'IMPORT' && $importView === 'warehouse' && $curRoleUp === 'MANAGER');
+                                            if ($canEditWarehouseTicket && in_array($t['status'], ['Chờ xử lý', 'Tạm ngừng', 'Chờ nhập hàng'], true)):
+                                            ?>
 
                                                 <button type="button" class="btn btn-sm btn-warning btn-change-staff"
                                                     data-bs-toggle="modal"
                                                     data-bs-target="#changeStaffModal"
                                                     data-ticket-id="<?= $t['ticket_id'] ?>"
                                                     data-ticket-code="<?= $t['ticket_code'] ?>"
+                                                    data-staff-id="<?= (int)($t['staff_id'] ?? 0) ?>"
                                                     data-staff-name="<?= htmlspecialchars($t['staff_name'] ?? 'Chưa chỉ định') ?>"
-                                                    title="Chỉ định nhân viên khác">
+                                                    data-ticket-note="<?= htmlspecialchars($t['note'] ?? '') ?>"
+                                                    title="Chỉnh sửa nhân viên & ghi chú">
                                                     <i class="fas fa-user-edit"></i>
                                                 </button>
 
@@ -829,14 +864,18 @@ foreach ($suggestions as $s) {
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-bold"><?= ($type === 'IMPORT' && $importView === 'request') ? 'Chọn Người duyệt mới *' : 'Chọn Nhân viên mới *' ?></label>
-                        <select name="new_staff_id" class="form-select" required>
+                        <label class="form-label fw-bold"><?= ($type === 'IMPORT' && $importView === 'request') ? 'Chọn Người duyệt mới *' : 'Chọn Nhân viên thực hiện *' ?></label>
+                        <select name="new_staff_id" id="modal_new_staff_id" class="form-select" required>
                             <option value="">-- Chọn thay thế --</option>
                             <?php $reassignList = ($type === 'IMPORT' && $importView === 'request') ? $owners : $staffs; ?>
                             <?php foreach ($reassignList as $person): ?>
                                 <option value="<?= $person['user_id'] ?>"><?= htmlspecialchars($person['full_name']) ?></option>
                             <?php endforeach; ?>
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Ghi chú phiếu</label>
+                        <textarea name="note" id="modal_ticket_note" class="form-control" rows="2" placeholder="Nhập ghi chú cho phiếu (nếu có)..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -850,6 +889,23 @@ foreach ($suggestions as $s) {
 
 
 <!-- MODAL XEM CHI TIẾT PHIẾU -->
+<style>
+    #ticketDetailModal .custom-table {
+        font-size: 0.85rem !important;
+    }
+    #ticketDetailModal .custom-table th,
+    #ticketDetailModal .custom-table td {
+        padding: 0.38rem 0.42rem !important;
+        vertical-align: middle;
+    }
+    #ticketDetailModal .custom-table .fs-5 {
+        font-size: 0.95rem !important;
+    }
+    #ticketDetailModal .custom-table img {
+        width: 52px !important;
+        height: 52px !important;
+    }
+</style>
 <div class="modal fade" id="ticketDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl" style="max-width: 90%;">
         <div class="modal-content">
@@ -860,20 +916,23 @@ foreach ($suggestions as $s) {
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-0">
+                <div id="ticketDetailHeaderInfo" class="p-3 small border-bottom" style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15) !important;"></div>
                 <div class="table-responsive">
                     <table class="align-middle mb-0 text-center w-100 custom-table">
                         <thead class="table-dark">
                             <tr>
-                                <th style="width: 9%">Hình ảnh</th>
-                                <th style="width: 9%">Hãng</th>
-                                <th style="width: 18%">Tên sản phẩm</th>
-                                <th style="width: 11%">Phân loại</th>
-                                <th style="width: 7%">Cần nhập</th>
-                                <th style="width: 7%">Thực tế</th>
-                                <th style="width: 8%">Chênh lệch</th>
-                                <th style="width: 13%">Vị trí</th>
-                                <th style="width: 11%">Ghi chú</th>
-                                <th style="width: 7%" class="text-center pe-4">Mã QR</th>
+                                <th style="width: 6%">Hình ảnh</th>
+                                <th style="width: 6%">Hãng</th>
+                                <th style="width: 13%">Tên sản phẩm</th>
+                                <th style="width: 9%">Phân loại</th>
+                                <th style="width: 6%">SL yêu cầu</th>
+                                <th style="width: 6%">SL thực tế</th>
+                                <th style="width: 6%">Chênh lệch</th>
+                                <th style="width: 9%" class="text-end">Đơn giá</th>
+                                <th style="width: 9%" class="text-end">Thành tiền</th>
+                                <th style="width: 10%">Vị trí</th>
+                                <th style="width: 14%">Ghi chú</th>
+                                <th id="th_detail_qr_col" style="width: 6%" class="text-center">Mã QR</th>
                             </tr>
                         </thead>
 
@@ -883,7 +942,20 @@ foreach ($suggestions as $s) {
                 </div>
 
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer justify-content-end gap-2">
+                <?php if ($type === 'IMPORT' && $importView === 'warehouse'): ?>
+                    <a id="btn_export_import_ticket_pdf" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold d-none">
+                        <i class="fas fa-file-pdf me-1"></i>Xuất PDF
+                    </a>
+                <?php endif; ?>
+                <?php if (strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT' && $type === 'IMPORT' && $importView === 'warehouse'): ?>
+                    <form id="unlockImportForm" method="POST" action="index.php?page=workflow_unlock_import_ticket" class="d-none m-0" onsubmit="return confirm('Mở khóa phiếu nhập kho này để nhân viên chỉnh sửa lại số lượng/vị trí?');">
+                        <input type="hidden" name="ticket_id" id="unlock_ticket_id" value="">
+                        <button type="submit" class="btn btn-sm btn-outline-dark fw-bold">
+                            <i class="fas fa-unlock me-1"></i>Mở khóa cho NV sửa
+                        </button>
+                    </form>
+                <?php endif; ?>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
             </div>
             <!-- Modal Xem Tất Cả Vị Trí Lưu Kho (allLocationsModal) -->
@@ -1009,7 +1081,10 @@ foreach ($suggestions as $s) {
             <div class="modal-body" id="req_detail_body">
                 <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
             </div>
-            <div class="modal-footer" style="border-top: 1px solid rgba(255,255,255,0.15);">
+            <div class="modal-footer justify-content-end gap-2" style="border-top: 1px solid rgba(255,255,255,0.15);">
+                <a id="req_detail_pdf_btn" href="#" target="_blank" class="btn btn-outline-light btn-sm">
+                    <i class="fas fa-file-pdf me-1"></i>Xuất PDF
+                </a>
                 <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>
@@ -1023,6 +1098,8 @@ window.openRequestDetailModal = async function(ticketId) {
     if (!modalEl || !bodyEl) return;
 
     codeEl.textContent = '#' + ticketId;
+    const pdfBtn = document.getElementById('req_detail_pdf_btn');
+    if (pdfBtn) pdfBtn.href = `index.php?page=workflow_export_pdf&ticket_id=${ticketId}`;
     bodyEl.innerHTML = '<div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
@@ -1037,9 +1114,15 @@ window.openRequestDetailModal = async function(ticketId) {
         const tk = d.ticket;
         codeEl.textContent = tk.ticket_code;
         const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        const reqDispStatus = (tk.status === 'Chờ duyệt' || tk.status === 'Từ chối duyệt') ? tk.status : 'Đã duyệt';
+        const fmtDt = raw => {
+            if (!raw) return '-';
+            const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+            return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
+        };
+        const reqDispStatus = (tk.status === 'Chờ duyệt' || tk.status === 'Đang xử lý' || tk.status === 'Từ chối duyệt') ? tk.status : 'Đã duyệt';
         const badgeMap = {
             'Chờ duyệt':     'bg-warning text-dark',
+            'Đang xử lý':    'bg-info text-dark',
             'Từ chối duyệt': 'bg-danger',
             'Đã duyệt':      'bg-success'
         };
@@ -1051,7 +1134,7 @@ window.openRequestDetailModal = async function(ticketId) {
                     <div class="col-md-4"><strong>Mã phiếu:</strong> ${esc(tk.request_code || tk.ticket_code)}</div>
                     <div class="col-md-4"><strong>Người duyệt:</strong> ${esc(tk.approved_by_name || '-')}</div>
                     <div class="col-md-4"><strong>Trạng thái:</strong> <span class="badge ${bCls}">${esc(reqDispStatus)}</span></div>
-                    <div class="col-md-4"><strong>Ngày tạo:</strong> ${esc(tk.created_at || '-')}</div>
+                    <div class="col-md-4"><strong>Ngày tạo:</strong> ${esc(fmtDt(tk.created_at))}</div>
                     <div class="col-md-4"><strong>Người tạo:</strong> ${esc(tk.manager_name || '-')}</div>
                     <div class="col-md-4"><strong>Ghi chú:</strong> ${esc(tk.note || '-')}</div>
                 </div>
@@ -1121,5 +1204,451 @@ window.openRequestDetailModal = async function(ticketId) {
 };
 </script>
 
+<!-- MODAL SỬA PHIẾU ĐỀ NGHỊ NHẬP (Chỉ khi Chờ duyệt: sửa người duyệt, ghi chú & sản phẩm bên trong) -->
+<style>
+    #editRequestModal .modal-content {
+        background: rgba(20, 22, 26, 0.90) !important;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+    }
+    #editRequestModal .modal-header,
+    #editRequestModal .modal-footer {
+        background: rgba(0, 0, 0, 0.35) !important;
+        border-color: rgba(255, 255, 255, 0.15) !important;
+    }
+    #editRequestModal thead th {
+        color: #ffffff !important;
+        background: rgba(0, 0, 0, 0.5) !important;
+    }
+    #editRequestModal tbody td {
+        color: #ffffff !important;
+    }
+</style>
+<div class="modal fade" id="editRequestModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <form id="editRequestForm" method="POST" action="index.php?page=workflow_update_import_request">
+                <input type="hidden" name="request_id" id="edit_req_id" value="">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-edit me-2 text-warning"></i>Sửa phiếu đề nghị: <span id="edit_req_code" class="text-warning">...</span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="edit_req_loading" class="text-center py-4 text-white-50">
+                        <i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải dữ liệu...
+                    </div>
+                    <div id="edit_req_error" class="alert alert-danger d-none"></div>
+                    <div id="edit_req_content" class="d-none">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-white-50">Nhà cung cấp</label>
+                                <input type="text" id="edit_req_supplier" class="form-control form-control-sm bg-dark text-warning fw-bold border-secondary" readonly>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-white-50">Người duyệt *</label>
+                                <select name="approved_id" id="edit_req_approved_id" class="form-select form-select-sm bg-dark text-white border-secondary" required>
+                                    <option value="">-- Chọn người duyệt --</option>
+                                    <?php foreach ($owners as $own): ?>
+                                        <option value="<?= (int)$own['user_id'] ?>"><?= htmlspecialchars($own['full_name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-white-50">Đơn vị mua hàng *</label>
+                                <input type="text" name="buyer_unit" id="edit_req_buyer_unit" class="form-control form-control-sm bg-dark text-white border-secondary" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-white-50">Địa chỉ *</label>
+                                <textarea name="buyer_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-white-50">Ghi chú</label>
+                                <input type="text" name="note" id="edit_req_note" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Ghi chú đề nghị...">
+                            </div>
+                        </div>
+
+                        <div class="p-2 rounded mb-3" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16);">
+                            <div class="small fw-bold text-warning mb-2"><i class="fas fa-plus-circle me-1"></i>Thêm sản phẩm vào phiếu (nếu trùng sản phẩm đã có sẽ tự cộng dồn số lượng)</div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-3">
+                                    <label class="form-label small mb-1 text-white-50">Hãng giày</label>
+                                    <select id="edit_add_brand" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                        <option value="">-- Chọn Hãng --</option>
+                                        <?php foreach ($brands as $b): ?>
+                                            <option value="<?= (int)$b['category_id'] ?>" data-supplier-id="<?= (int)($b['supplier_id'] ?? 0) ?>"><?= htmlspecialchars($b['category_name'] ?? $b['name'] ?? '') ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small mb-1 text-white-50">Mẫu giày</label>
+                                    <select id="edit_add_product" class="form-select form-select-sm bg-dark text-white border-secondary" disabled>
+                                        <option value="">Chọn Hãng trước</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small mb-1 text-white-50">Biến thể (Màu - Size)</label>
+                                    <select id="edit_add_variant" class="form-select form-select-sm bg-dark text-white border-secondary" disabled>
+                                        <option value="">Chọn Mẫu trước</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-1">
+                                    <label class="form-label small mb-1 text-white-50">SL</label>
+                                    <input type="number" id="edit_add_qty" class="form-control form-control-sm bg-dark text-white border-secondary text-center" min="1" value="1">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" id="edit_btn_add_item" class="btn btn-sm btn-warning fw-bold w-100">
+                                        <i class="fas fa-plus me-1"></i>Thêm
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle text-center text-white mb-0" style="--bs-table-bg: transparent; --bs-table-border-color: rgba(255,255,255,0.2);">
+                                <thead>
+                                    <tr>
+                                        <th width="56">Ảnh</th>
+                                        <th>SKU</th>
+                                        <th>Hãng</th>
+                                        <th class="text-start">Tên sản phẩm</th>
+                                        <th>Biến thể</th>
+                                        <th width="95">Số lượng</th>
+                                        <th class="text-end">Đơn giá</th>
+                                        <th class="text-end">Thành tiền</th>
+                                        <th width="50">Xóa</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="edit_req_items_tbody"></tbody>
+                                <tfoot>
+                                    <tr style="background: rgba(0,0,0,0.35);">
+                                        <td colspan="7" class="text-end fw-bold">TỔNG TIỀN:</td>
+                                        <td class="text-end fw-bold text-warning" id="edit_req_grand_total">0 đ</td>
+                                        <td></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" id="edit_req_submit_btn" class="btn btn-warning btn-sm fw-bold px-4">
+                        <i class="fas fa-save me-1"></i>Lưu thay đổi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    let editItems = [];
+    let currentSupplierId = 0;
+
+    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+    function renderEditItems() {
+        const tbody = document.getElementById('edit_req_items_tbody');
+        const totalEl = document.getElementById('edit_req_grand_total');
+        if (!tbody) return;
+        if (editItems.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="py-3 text-white-50 fst-italic">Chưa có sản phẩm nào. Vui lòng thêm ít nhất 1 sản phẩm.</td></tr>';
+            if (totalEl) totalEl.textContent = '0 đ';
+            return;
+        }
+        let grandTotal = 0;
+        tbody.innerHTML = editItems.map((it, idx) => {
+            const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+            const unit = Number(it.import_price || 0);
+            const qty = Number(it.quantity || 1);
+            const sub = unit * qty;
+            grandTotal += sub;
+            return `
+                <tr>
+                    <td class="p-1">
+                        <input type="hidden" name="variant_id[]" value="${it.variant_id}">
+                        <img src="${esc(img)}" class="rounded bg-white" style="width:42px;height:42px;object-fit:contain;">
+                    </td>
+                    <td class="small fw-bold text-warning">${esc(it.sku || 'N/A')}</td>
+                    <td class="small fw-bold">${esc(it.brand || '')}</td>
+                    <td class="text-start fw-semibold">${esc(it.product_name || '')}</td>
+                    <td><span class="badge border" style="background:rgba(255,255,255,0.15);">${esc(it.color)} - Size ${esc(it.size)}</span></td>
+                    <td>
+                        <input type="number" name="quantity[]" class="form-control form-control-sm bg-dark text-white border-secondary text-center fw-bold edit-item-qty"
+                               data-idx="${idx}" min="1" value="${qty}" required>
+                    </td>
+                    <td class="text-end small">${unit.toLocaleString('vi-VN')} đ</td>
+                    <td class="text-end fw-bold text-warning">${sub.toLocaleString('vi-VN')} đ</td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-outline-danger edit-item-remove" data-idx="${idx}" title="Xóa dòng">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+        if (totalEl) totalEl.textContent = grandTotal.toLocaleString('vi-VN') + ' đ';
+
+        tbody.querySelectorAll('.edit-item-qty').forEach(inp => {
+            inp.addEventListener('input', function() {
+                const i = Number(this.dataset.idx);
+                const val = Math.max(1, parseInt(this.value, 10) || 1);
+                if (editItems[i]) {
+                    editItems[i].quantity = val;
+                    let gt = 0;
+                    editItems.forEach(x => gt += Number(x.import_price || 0) * Number(x.quantity || 0));
+                    const row = this.closest('tr');
+                    const subCell = row ? row.children[7] : null;
+                    if (subCell) subCell.textContent = (Number(editItems[i].import_price || 0) * val).toLocaleString('vi-VN') + ' đ';
+                    if (totalEl) totalEl.textContent = gt.toLocaleString('vi-VN') + ' đ';
+                }
+            });
+        });
+        tbody.querySelectorAll('.edit-item-remove').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const i = Number(this.dataset.idx);
+                editItems.splice(i, 1);
+                renderEditItems();
+            });
+        });
+    }
+
+    function filterEditBrands(supplierId) {
+        const sid = String(supplierId || '');
+        const sel = document.getElementById('edit_add_brand');
+        if (!sel) return;
+        sel.value = '';
+        Array.from(sel.options).forEach(opt => {
+            if (!opt.value) { opt.hidden = false; opt.disabled = false; return; }
+            const match = (sid === '' || sid === '0' || String(opt.getAttribute('data-supplier-id') || '') === sid);
+            opt.hidden = !match;
+            opt.disabled = !match;
+        });
+        const pSel = document.getElementById('edit_add_product');
+        const vSel = document.getElementById('edit_add_variant');
+        if (pSel) { pSel.innerHTML = '<option value="">Chọn Hãng trước</option>'; pSel.disabled = true; }
+        if (vSel) { vSel.innerHTML = '<option value="">Chọn Mẫu trước</option>'; vSel.disabled = true; }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const bSel = document.getElementById('edit_add_brand');
+        const pSel = document.getElementById('edit_add_product');
+        const vSel = document.getElementById('edit_add_variant');
+        const addBtn = document.getElementById('edit_btn_add_item');
+        const editForm = document.getElementById('editRequestForm');
+
+        if (bSel) {
+            bSel.addEventListener('change', async function() {
+                const bid = this.value;
+                pSel.innerHTML = '<option value="">Đang tải...</option>';
+                pSel.disabled = true;
+                vSel.innerHTML = '<option value="">Chọn Mẫu trước</option>';
+                vSel.disabled = true;
+                if (!bid) { pSel.innerHTML = '<option value="">Chọn Hãng trước</option>'; return; }
+                try {
+                    const res = await fetch(`index.php?page=tickets&action=get_products&brand_id=${bid}`);
+                    const data = await res.json();
+                    pSel.innerHTML = '<option value="">-- Chọn Mẫu Giày --</option>' +
+                        (Array.isArray(data) ? data.map(p => `<option value="${p.product_id}">${esc(p.product_name)}</option>`).join('') : '');
+                    pSel.disabled = false;
+                } catch (e) {
+                    pSel.innerHTML = '<option value="">Lỗi tải mẫu giày</option>';
+                }
+            });
+        }
+
+        if (pSel) {
+            pSel.addEventListener('change', async function() {
+                const pid = this.value;
+                vSel.innerHTML = '<option value="">Đang tải...</option>';
+                vSel.disabled = true;
+                if (!pid) { vSel.innerHTML = '<option value="">Chọn Mẫu trước</option>'; return; }
+                try {
+                    const res = await fetch(`index.php?page=tickets&action=get_variants&product_id=${pid}&type=IMPORT`);
+                    const data = await res.json();
+                    const variants = Array.isArray(data) ? data : (data.variants || []);
+                    const prodImg = (!Array.isArray(data) && data.image) ? data.image : '';
+                    vSel.innerHTML = '<option value="">-- Chọn Biến thể --</option>' +
+                        variants.map(v => {
+                            const price = Number(v.import_price || 0);
+                            return `<option value="${v.variant_id}" data-sku="${esc(v.sku || '')}" data-color="${esc(v.color || '')}" data-size="${esc(v.size || '')}" data-price="${price}" data-img="${esc(v.image || prodImg)}">${esc(v.color)} - Size ${esc(v.size)} (${price.toLocaleString('vi-VN')} đ)</option>`;
+                        }).join('');
+                    vSel.disabled = false;
+                } catch (e) {
+                    vSel.innerHTML = '<option value="">Lỗi tải biến thể</option>';
+                }
+            });
+        }
+
+        if (addBtn) {
+            addBtn.addEventListener('click', function() {
+                if (!vSel || !vSel.value) {
+                    alert('Vui lòng chọn Hãng, Mẫu giày và Biến thể cần thêm!');
+                    return;
+                }
+                const opt = vSel.options[vSel.selectedIndex];
+                const vid = parseInt(vSel.value, 10);
+                const price = Number(opt.dataset.price || 0);
+                if (price <= 0) {
+                    alert('⚠️ Sản phẩm này chưa được gán giá nhập (0 đ)! Vui lòng vào Quản lý giá sản phẩm để thiết lập giá trước.');
+                    return;
+                }
+                const qty = Math.max(1, parseInt(document.getElementById('edit_add_qty')?.value || '1', 10) || 1);
+                const existing = editItems.find(x => Number(x.variant_id) === vid);
+                if (existing) {
+                    existing.quantity = Number(existing.quantity || 0) + qty;
+                } else {
+                    editItems.push({
+                        variant_id: vid,
+                        sku: opt.dataset.sku || 'N/A',
+                        brand: bSel.options[bSel.selectedIndex]?.textContent || '',
+                        product_name: pSel.options[pSel.selectedIndex]?.textContent || '',
+                        color: opt.dataset.color || '',
+                        size: opt.dataset.size || '',
+                        import_price: price,
+                        product_image: opt.dataset.img || '',
+                        quantity: qty
+                    });
+                }
+                renderEditItems();
+                document.getElementById('edit_add_qty').value = 1;
+            });
+        }
+
+        if (editForm) {
+            editForm.addEventListener('submit', function(e) {
+                if (editItems.length === 0) {
+                    e.preventDefault();
+                    alert('Phiếu đề nghị phải có ít nhất 1 sản phẩm!');
+                    return false;
+                }
+                for (const it of editItems) {
+                    if (Number(it.import_price || 0) <= 0) {
+                        e.preventDefault();
+                        alert('⚠️ Có sản phẩm chưa được gán giá nhập (0 đ)! Không thể lưu.');
+                        return false;
+                    }
+                }
+            });
+        }
+    });
+
+    window.openEditRequestModal = async function(requestId) {
+        const modalEl = document.getElementById('editRequestModal');
+        const loadingEl = document.getElementById('edit_req_loading');
+        const errEl = document.getElementById('edit_req_error');
+        const contentEl = document.getElementById('edit_req_content');
+        const submitBtn = document.getElementById('edit_req_submit_btn');
+        if (!modalEl) return;
+
+        document.getElementById('edit_req_id').value = requestId;
+        document.getElementById('edit_req_code').textContent = '#' + requestId;
+        loadingEl.classList.remove('d-none');
+        errEl.classList.add('d-none');
+        contentEl.classList.add('d-none');
+        submitBtn.disabled = true;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+        try {
+            const res = await fetch(`index.php?page=workflow_bundle_ajax&request_id=${requestId}`);
+            const json = await res.json();
+            loadingEl.classList.add('d-none');
+            if (json.status !== 'success') {
+                errEl.textContent = json.message || 'Không thể tải dữ liệu phiếu đề nghị.';
+                errEl.classList.remove('d-none');
+                return;
+            }
+            const tk = json.data.ticket;
+            document.getElementById('edit_req_code').textContent = tk.request_code || tk.ticket_code;
+            if (tk.status !== 'Chờ duyệt') {
+                errEl.textContent = `Phiếu đang ở trạng thái "${tk.status}", không thể chỉnh sửa (chỉ được sửa khi Chờ duyệt).`;
+                errEl.classList.remove('d-none');
+                return;
+            }
+            document.getElementById('edit_req_supplier').value = tk.supplier_name || '-';
+            document.getElementById('edit_req_approved_id').value = tk.approved_id || '';
+            document.getElementById('edit_req_buyer_unit').value = tk.buyer_unit || 'Cửa hàng Giày';
+            document.getElementById('edit_req_buyer_address').value = tk.buyer_address || '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM';
+            document.getElementById('edit_req_note').value = tk.note || '';
+            currentSupplierId = Number(tk.supplier_id || 0);
+            filterEditBrands(currentSupplierId);
+
+            editItems = (json.data.details || []).map(it => ({
+                variant_id: Number(it.variant_id),
+                sku: it.sku || 'N/A',
+                brand: it.brand || '',
+                product_name: it.product_name || '',
+                color: it.color || '',
+                size: it.size || '',
+                import_price: Number(it.import_price || 0),
+                product_image: it.product_image || '',
+                quantity: Number(it.quantity || 1)
+            }));
+            renderEditItems();
+            contentEl.classList.remove('d-none');
+            submitBtn.disabled = false;
+        } catch (e) {
+            loadingEl.classList.add('d-none');
+            errEl.textContent = 'Lỗi kết nối máy chủ!';
+            errEl.classList.remove('d-none');
+        }
+    };
+})();
+</script>
+
 <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
 <script src="assets/js/ticket-create.js?v=<?= time() ?>"></script>
+<script>
+window.filterBrandsBySupplier = function(supplierId) {
+    const sid = String(supplierId || '');
+    document.querySelectorAll('#detailTable select.brand-select').forEach(sel => {
+        let currentStillValid = false;
+        Array.from(sel.options).forEach(opt => {
+            if (!opt.value) {
+                opt.hidden = false;
+                opt.disabled = false;
+                return;
+            }
+            const optSup = String(opt.getAttribute('data-supplier-id') || '');
+            const match = (sid === '' || optSup === sid);
+            opt.hidden = !match;
+            opt.disabled = !match;
+            if (match && opt.value === sel.value) {
+                currentStillValid = true;
+            }
+        });
+        if (!currentStillValid && sel.value !== '') {
+            sel.value = '';
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+};
+document.addEventListener('DOMContentLoaded', function() {
+    const supSel = document.getElementById('requestSupplierSelect');
+    const addBtn = document.getElementById('addRow');
+    if (supSel) {
+        filterBrandsBySupplier(supSel.value);
+        if (addBtn) {
+            addBtn.addEventListener('click', () => setTimeout(() => filterBrandsBySupplier(supSel.value), 30));
+        }
+    }
+    const ticketForm = document.getElementById('ticketForm');
+    if (ticketForm && ticketForm.querySelector('input[name="import_view"]')?.value === 'request') {
+        ticketForm.addEventListener('submit', function(e) {
+            const priceCells = ticketForm.querySelectorAll('#detailTable tbody .unit-price-cell');
+            for (const cell of priceCells) {
+                const rawNum = Number((cell.textContent || '').replace(/[^\d]/g, ''));
+                if (!rawNum || rawNum <= 0) {
+                    e.preventDefault();
+                    alert('⚠️ Có sản phẩm trong phiếu đề nghị chưa được gán giá nhập (0 đ)! Vui lòng vào Quản lý giá sản phẩm để thiết lập giá trước khi lưu.');
+                    return false;
+                }
+            }
+        });
+    }
+});
+</script>

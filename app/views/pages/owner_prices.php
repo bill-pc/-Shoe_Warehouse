@@ -144,7 +144,7 @@ $current_category = $current_category ?? null;
                     <!-- Áp dụng nhanh giá chung cho các biến thể đã tích chọn -->
                     <div class="d-flex gap-2 align-items-center mb-3 p-2 rounded" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);">
                         <span class="small fw-bold text-info text-nowrap">Áp dụng cho mục đã chọn:</span>
-                        <input type="number" id="vp_bulk_price" class="form-control form-control-sm bg-dark text-warning fw-bold border-secondary" min="0" step="1" placeholder="Nhập giá chung (VNĐ)...">
+                        <input type="text" inputmode="numeric" id="vp_bulk_price" class="form-control form-control-sm bg-dark text-warning fw-bold border-secondary" placeholder="Nhập giá chung (VD: 500.000)..." oninput="formatVndInput(this)">
                         <button type="button" class="btn btn-sm btn-outline-light fw-bold text-nowrap" style="background: transparent;" onclick="applyBulkVariantPrice()">Áp dụng</button>
                     </div>
 
@@ -214,8 +214,8 @@ window.openVariantPriceModal = async function(productId, productName) {
                     <td class="fw-bold">${esc(v.size)}</td>
                     <td><span class="badge bg-secondary">${v.stock}</span></td>
                     <td>
-                        <input type="number" name="prices[${v.variant_id}]" class="form-control form-control-sm bg-dark text-warning fw-bold text-end border-secondary vp-price-input"
-                               min="0" step="1" value="${Math.round(Number(v.import_price || 0))}" required>
+                        <input type="text" inputmode="numeric" name="prices[${v.variant_id}]" class="form-control form-control-sm bg-dark text-warning fw-bold text-end border-secondary vp-price-input"
+                               placeholder="VD: 500.000" value="${Number(v.import_price || 0) > 0 ? Math.round(Number(v.import_price)).toLocaleString('vi-VN') : ''}" oninput="formatVndInput(this)">
                     </td>
                 </tr>
             `;
@@ -225,16 +225,23 @@ window.openVariantPriceModal = async function(productId, productName) {
     }
 };
 
+window.formatVndInput = function(el) {
+    if (!el) return;
+    const digits = String(el.value || '').replace(/[^\d]/g, '').replace(/^0+/, '');
+    el.value = digits ? Number(digits).toLocaleString('vi-VN') : '';
+};
+
 window.toggleAllVariantChecks = function(checked) {
     document.querySelectorAll('.vp-row-check').forEach(cb => { cb.checked = checked; });
 };
 
 window.applyBulkVariantPrice = function() {
-    const val = document.getElementById('vp_bulk_price')?.value;
-    if (val === '' || Number(val) < 0) {
-        alert('Vui lòng nhập mức giá hợp lệ!');
+    const raw = String(document.getElementById('vp_bulk_price')?.value || '').replace(/[^\d]/g, '');
+    if (!raw || Number(raw) <= 0) {
+        alert('Vui lòng nhập mức giá hợp lệ (> 0)!');
         return;
     }
+    const formatted = Number(raw).toLocaleString('vi-VN');
     const checkedRows = document.querySelectorAll('.vp-row-check:checked');
     if (checkedRows.length === 0) {
         alert('Vui lòng tích chọn ít nhất 1 biến thể cần áp dụng giá!');
@@ -242,7 +249,7 @@ window.applyBulkVariantPrice = function() {
     }
     checkedRows.forEach(cb => {
         const inp = cb.closest('tr')?.querySelector('.vp-price-input');
-        if (inp) inp.value = Math.round(Number(val));
+        if (inp) inp.value = formatted;
     });
 };
 </script>

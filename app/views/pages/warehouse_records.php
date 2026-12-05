@@ -32,9 +32,9 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
             <input type="hidden" name="record_type" value="<?= htmlspecialchars($record_type) ?>">
             <input type="text" name="search" class="form-control form-control-sm" style="width: 200px;" placeholder="Mã biên bản, mã phiếu, NCC..." value="<?= htmlspecialchars($search) ?>">
             <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
-                <option value="">Tất cả trạng thái</option>
-                <option value="Chờ đối soát" <?= $filter_status === 'Chờ đối soát' ? 'selected' : '' ?>>Chờ đối soát</option>
-                <option value="Hoàn thành" <?= $filter_status === 'Hoàn thành' ? 'selected' : '' ?>>Hoàn thành</option>
+                <option value="">Tất cả (Chênh lệch)</option>
+                <option value="diff" <?= $filter_status === 'diff' ? 'selected' : '' ?>>Có chênh lệch</option>
+                <option value="match" <?= $filter_status === 'match' ? 'selected' : '' ?>>Không chênh lệch</option>
             </select>
             <input type="date" name="from_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($from_date) ?>" title="Từ ngày">
             <input type="date" name="to_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($to_date) ?>" title="Đến ngày">
@@ -206,7 +206,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                     <td>
                         <input type="number" min="0" step="1" name="acc_actual_qty[${it.variant_id}]" value="${emp}"
                             class="form-control form-control-sm text-center fw-bold rec-acc-qty-input"
-                            data-unit="${unit}" data-idx="${idx}" required oninput="recalcRecPreviewTotals()">
+                            data-unit="${unit}" data-idx="${idx}" data-emp="${emp}" required oninput="recalcRecPreviewTotals()">
                     </td>
                     <td class="text-end small">${unit.toLocaleString('vi-VN')} đ</td>
                     <td class="text-end fw-bold" id="rec_prev_sub_${idx}">${sub.toLocaleString('vi-VN')} đ</td>
@@ -235,6 +235,25 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
         if (sumActEl) sumActEl.textContent = sumAct;
         if (grandEl) grandEl.textContent = grandTotal.toLocaleString('vi-VN') + ' đ';
     };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const recForm = document.querySelector('form[action="index.php?page=workflow_create_warehouse_record"]');
+        if (recForm) {
+            recForm.addEventListener('submit', function(e) {
+                const inputs = recForm.querySelectorAll('.rec-acc-qty-input');
+                for (const inp of inputs) {
+                    const accQty = Number(inp.value);
+                    const empQty = Number(inp.dataset.emp);
+                    if (accQty !== empQty) {
+                        e.preventDefault();
+                        alert('Số lượng có chênh lệch với Nhân viên nhập kho, vui lòng kiểm tra lại');
+                        inp.focus();
+                        return false;
+                    }
+                }
+            });
+        }
+    });
     </script>
     <?php endif; ?>
 
@@ -253,14 +272,16 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                             <th>Ngày xác nhận</th>
                             <th>SL yêu cầu / Thực nhập</th>
                             <th>Trạng thái</th>
+                            <th>Chênh lệch</th>
                             <th>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($records)): ?>
-                            <tr><td colspan="9" class="py-4 text-muted">Chưa có biên bản nhập kho nào.</td></tr>
+                            <tr><td colspan="10" class="py-4 text-muted">Chưa có biên bản nhập kho nào.</td></tr>
                         <?php else: foreach ($records as $r):
-                            $isDiff = ($r['status'] === 'Có sai lệch') || ((int)$r['total_expected'] !== (int)$r['total_actual']);
+                            $hasDiffFlag = (($r['has_diff'] ?? false) === 't' || ($r['has_diff'] ?? false) === true);
+                            $isDiff = $hasDiffFlag || ($r['status'] === 'Có sai lệch') || ((int)$r['total_expected'] !== (int)$r['total_actual']);
                         ?>
                             <tr>
                                 <td class="text-start ps-3 fw-bold text-primary"><?= htmlspecialchars($r['record_code']) ?></td>
@@ -274,7 +295,12 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                                     <span class="<?= $isDiff ? 'text-danger' : 'text-success' ?>"><?= (int)$r['total_actual'] ?></span>
                                 </td>
                                 <td>
-                                    <span class="badge <?= $isDiff ? 'bg-danger' : 'bg-success' ?>"><?= htmlspecialchars($r['status']) ?></span>
+                                    <span class="badge bg-success">Hoàn thành</span>
+                                </td>
+                                <td>
+                                    <?php if ($isDiff): ?>
+                                        <i class="fas fa-check-square text-danger fs-5" title="Có chênh lệch số lượng"></i>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <button type="button" class="btn btn-sm fw-bold bg-white text-dark border border-dark px-3" onclick="openRecordDetailModal(<?= (int)$r['record_id'] ?>)">
@@ -319,7 +345,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
             <div class="modal-body" id="rec_modal_body">
                 <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
             </div>
-            <div class="modal-footer justify-content-between">
+            <div class="modal-footer justify-content-end gap-2">
                 <a id="rec_modal_export_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
                     <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                 </a>

@@ -17,6 +17,10 @@ class ImportWorkflowController
     private function triggerWorkflowPusher(string $actionType, array $payload = []): void
     {
         try {
+            $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+            if (file_exists($autoloadPath)) {
+                require_once $autoloadPath;
+            }
             $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
             if (empty($pusherConfig['key']) || empty($pusherConfig['secret']) || empty($pusherConfig['app_id'])) {
                 return;
@@ -88,13 +92,22 @@ class ImportWorkflowController
         $toDate = !empty($_GET['to_date']) ? trim($_GET['to_date']) : date('Y-m-d');
         $pendingCounts = $this->model->getOwnerPendingCounts();
 
+        $reqType = strtoupper(trim($_GET['req_type'] ?? 'IMPORT'));
+        if (!in_array($reqType, ['IMPORT', 'EXPORT'], true)) {
+            $reqType = 'IMPORT';
+        }
+        $tickets = ($reqType === 'EXPORT')
+            ? []
+            : $this->model->getImportRequests($filterStatus, $search, $fromDate, $toDate);
+
         return [
-            'tickets'        => $this->model->getImportRequests($filterStatus, $search, $fromDate, $toDate),
+            'tickets'        => $tickets,
             'pending_counts' => $pendingCounts,
             'filter_status'  => $filterStatus,
             'search'         => $search,
             'from_date'      => $fromDate,
             'to_date'        => $toDate,
+            'req_type'       => $reqType,
         ];
     }
 
@@ -111,15 +124,41 @@ class ImportWorkflowController
         ];
     }
 
+    private function validateSupplierFields(string $name, string $phone, string $address): ?string
+    {
+        if ($name === '') {
+            return 'Vui lòng nhập Tên nhà cung cấp!';
+        }
+        if ($phone === '') {
+            return 'Vui lòng nhập Số điện thoại!';
+        }
+        if (!preg_match('/^(03|05|07|08|09)\d{8}$/', $phone)) {
+            return 'Số điện thoại không hợp lệ! Phải gồm đúng 10 chữ số và bắt đầu bằng đầu số di động Việt Nam (03, 05, 07, 08, 09).';
+        }
+        if ($address === '') {
+            return 'Vui lòng nhập Địa chỉ nhà cung cấp!';
+        }
+        $addrLen = mb_strlen($address, 'UTF-8');
+        if ($addrLen < 5 || $addrLen > 255) {
+            return 'Địa chỉ phải có độ dài từ 5 đến 255 ký tự!';
+        }
+        if (!preg_match('/^[\p{L}\p{N}\s,\.\/-]+$/u', $address) || !preg_match('/[\p{L}\p{N}]/u', $address)) {
+            return 'Địa chỉ chỉ được chứa chữ tiếng Việt, số, khoảng trắng và các ký tự , . / - (không chỉ gồm khoảng trắng hoặc ký tự đặc biệt).';
+        }
+        return null;
+    }
+
     public function handleAddSupplier(): void
     {
         $this->requireRoles(['MANAGER']);
         $name = trim($_POST['supplier_name'] ?? '');
         $address = trim($_POST['address'] ?? '');
-        if ($name === '') {
-            $_SESSION['error'] = 'Vui lòng nhập tên nhà cung cấp!';
+        $phone = trim($_POST['phone'] ?? '');
+        $err = $this->validateSupplierFields($name, $phone, $address);
+        if ($err !== null) {
+            $_SESSION['error'] = $err;
         } else {
-            $ok = $this->model->addSupplier($name, $address);
+            $ok = $this->model->addSupplier($name, $address, $phone);
             $_SESSION[$ok ? 'success' : 'error'] = $ok ? 'Thêm nhà cung cấp thành công!' : 'Lỗi thêm nhà cung cấp.';
         }
         header('Location: index.php?page=owner_suppliers');
@@ -132,11 +171,35 @@ class ImportWorkflowController
         $id = (int)($_POST['supplier_id'] ?? 0);
         $name = trim($_POST['supplier_name'] ?? '');
         $address = trim($_POST['address'] ?? '');
-        if ($id <= 0 || $name === '') {
-            $_SESSION['error'] = 'Thông tin nhà cung cấp không hợp lệ!';
+        $phone = trim($_POST['phone'] ?? '');
+        $linkedReason = $id > 0 ? $this->model->hasSupplierLinkedData($id) : null;
+        if ($linkedReason !== null) {
+            $_SESSION['error'] = "Không thể chỉnh sửa nhà cung cấp này vì {$linkedReason}!";
+            header('Location: index.php?page=owner_suppliers');
+            exit;
+        }
+        $err = $id <= 0 ? 'Mã nhà cung cấp không hợp lệ!' : $this->validateSupplierFields($name, $phone, $address);
+        if ($err !== null) {
+            $_SESSION['error'] = $err;
         } else {
-            $ok = $this->model->updateSupplier($id, $name, $address);
+            $ok = $this->model->updateSupplier($id, $name, $address, $phone);
             $_SESSION[$ok ? 'success' : 'error'] = $ok ? 'Cập nhật nhà cung cấp thành công!' : 'Lỗi cập nhật nhà cung cấp.';
+        }
+        header('Location: index.php?page=owner_suppliers');
+        exit;
+    }
+
+    public function handleToggleSupplierStatus(): void
+    {
+        $this->requireRoles(['MANAGER']);
+        $id = (int)($_POST['supplier_id'] ?? 0);
+        $newStatus = $id > 0 ? $this->model->toggleSupplierStatus($id) : null;
+        if ($newStatus === null) {
+            $_SESSION['error'] = 'Không thể cập nhật trạng thái nhà cung cấp.';
+        } else {
+            $_SESSION['success'] = $newStatus
+                ? 'Đã kích hoạt nhà cung cấp hoạt động trở lại!'
+                : 'Đã tạm ngưng nhà cung cấp (không thể chọn trong nghiệp vụ mới, giữ nguyên dữ liệu cũ)!';
         }
         header('Location: index.php?page=owner_suppliers');
         exit;
@@ -146,6 +209,12 @@ class ImportWorkflowController
     {
         $this->requireRoles(['MANAGER']);
         $id = (int)($_POST['supplier_id'] ?? 0);
+        $linkedReason = $id > 0 ? $this->model->hasSupplierLinkedData($id) : null;
+        if ($linkedReason !== null) {
+            $_SESSION['error'] = "Không thể xóa nhà cung cấp này vì {$linkedReason}!";
+            header('Location: index.php?page=owner_suppliers');
+            exit;
+        }
         $ok = $id > 0 && $this->model->deleteSupplier($id);
         $_SESSION[$ok ? 'success' : 'error'] = $ok ? 'Đã xóa nhà cung cấp!' : 'Không thể xóa nhà cung cấp.';
         header('Location: index.php?page=owner_suppliers');
@@ -336,8 +405,11 @@ class ImportWorkflowController
 
         <table class="info-grid">
             <tr>
-                <td style="width: 55%;"><strong>Đơn vị mua:</strong> Cửa hàng Giày (12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM)</td>
-                <td style="width: 45%;"><strong>Ngày lập đơn:</strong> <?= date('d/m/Y H:i', strtotime($po['created_at'])) ?></td>
+                <td style="width: 55%;"><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($po['buyer_unit'] ?: 'Cửa hàng Giày') ?></td>
+                <td style="width: 45%;"><strong>Ngày lập đơn:</strong> <?= date('d/m/Y', strtotime($po['created_at'])) ?></td>
+            </tr>
+            <tr>
+                <td colspan="2"><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['buyer_address'] ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></td>
             </tr>
             <tr>
                 <td><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($po['supplier_name'] ?: '-') ?></td>
@@ -345,9 +417,6 @@ class ImportWorkflowController
             </tr>
             <tr>
                 <td colspan="2"><strong>Địa chỉ nhà cung cấp:</strong> <?= htmlspecialchars($po['supplier_address'] ?: '-') ?></td>
-            </tr>
-            <tr>
-                <td colspan="2"><strong>Ghi chú:</strong> <?= htmlspecialchars($po['note'] ?: '-') ?></td>
             </tr>
         </table>
 
@@ -536,6 +605,43 @@ class ImportWorkflowController
     }
 
     /**
+     * POST: Kế toán mở khóa phiếu nhập kho (Chờ lập biên bản -> Đang xử lý) để nhân viên sửa lại
+     */
+    public function handleUnlockImportTicket(): void
+    {
+        $this->requireRoles(['ACCOUNTANT']);
+        $ticketId = (int)($_POST['ticket_id'] ?? 0);
+        if ($ticketId <= 0) {
+            $_SESSION['error'] = 'Thiếu mã phiếu nhập kho!';
+            header('Location: index.php?page=ticket_create&type=IMPORT&view=warehouse');
+            exit;
+        }
+        $res = $this->model->unlockImportTicketForStaff($ticketId);
+        if ($res['status'] === 'success') {
+            $this->triggerWorkflowPusher('import_unlocked', [
+                'ticket_id'   => $ticketId,
+                'ticket_code' => $res['ticket_code'] ?? '',
+                'staff_id'    => (int)($res['staff_id'] ?? 0),
+            ]);
+            if (!empty($res['staff_id'])) {
+                try {
+                    $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+                    if (file_exists($autoloadPath)) require_once $autoloadPath;
+                    $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                    if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                        $pusher = new \Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                        $pusher->trigger('warehouse-channel', 'refresh-badge-' . (int)$res['staff_id'], ['refresh' => true]);
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+        $_SESSION[$res['status'] === 'success' ? 'success' : 'error'] = $res['message'];
+        header('Location: index.php?page=ticket_create&type=IMPORT&view=warehouse');
+        exit;
+    }
+
+    /**
      * AJAX: Trả về chi tiết 1 Biên bản nhập kho
      */
     public function getWarehouseRecordAjax(): void
@@ -699,11 +805,8 @@ class ImportWorkflowController
                 <td><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($hd['supplier_name'] ?? '-') ?></td>
             </tr>
             <tr>
-                <td><strong>Ngày đối soát:</strong> <?= !empty($rr['reconciled_at']) ? date('d/m/Y H:i', strtotime($rr['reconciled_at'])) : 'Chưa đối soát' ?></td>
+                <td><strong>Ngày đối soát:</strong> <?= !empty($rr['reconciled_at']) ? date('d/m/Y', strtotime($rr['reconciled_at'])) : 'Chưa đối soát' ?></td>
                 <td><strong>Kết quả đối soát:</strong> <strong><?= htmlspecialchars($rr['result'] ?? 'Chưa xác nhận') ?></strong></td>
-            </tr>
-            <tr>
-                <td colspan="2"><strong>Ghi chú:</strong> <?= htmlspecialchars($rr['note'] ?? '-') ?></td>
             </tr>
         </table>
 
@@ -841,8 +944,8 @@ class ImportWorkflowController
         <div class="sub">Mã biên bản: <strong><?= htmlspecialchars($rec['record_code']) ?></strong> &nbsp;|&nbsp; Phiếu nhập: <strong><?= htmlspecialchars($rec['ticket_code']) ?></strong></div>
         <table class="info-grid">
             <tr>
-                <td style="width: 55%;"><strong>Đơn vị nhận hàng:</strong> Cửa hàng Giày (12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM)</td>
-                <td style="width: 45%;"><strong>Ngày giao hàng:</strong> <?= date('d/m/Y H:i', strtotime($rec['confirmed_at'])) ?></td>
+                <td style="width: 55%;"><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($rec['buyer_unit'] ?: 'Cửa hàng Giày') ?><br><strong>Địa chỉ:</strong> <?= htmlspecialchars($rec['buyer_address'] ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></td>
+                <td style="width: 45%;"><strong>Ngày nhận hàng:</strong> <?= date('d/m/Y', strtotime($rec['confirmed_at'])) ?></td>
             </tr>
             <tr>
                 <td><strong>Đơn vị giao hàng (NCC):</strong> <?= htmlspecialchars($rec['supplier_name'] ?: '-') ?></td>
@@ -923,6 +1026,152 @@ class ImportWorkflowController
     }
 
     /**
+     * Xuất PDF Phiếu nhập kho (không gồm ghi chú, có 3 khung chữ ký: Người tạo phiếu, Người phụ trách, Quản lý kho)
+     */
+    public function exportImportTicketPdf(): void
+    {
+        $this->requireRoles(['ACCOUNTANT', 'MANAGER', 'OWNER', 'STAFF']);
+        $ticketId = isset($_GET['ticket_id']) ? (int)$_GET['ticket_id'] : 0;
+        if ($ticketId <= 0) die('Thiếu mã phiếu nhập kho.');
+
+        $bundle = $this->model->getFullTicketBundle($ticketId);
+        if (!$bundle || empty($bundle['ticket'])) die('Không tìm thấy phiếu nhập kho.');
+
+        $tk = $bundle['ticket'];
+        $po = $bundle['purchase_order'] ?? [];
+        $details = $bundle['details'] ?? [];
+        $isNotImportedYet = in_array($tk['status'] ?? '', ['Chờ nhập hàng', 'Chờ xử lý', 'Đang xử lý', 'Tạm ngừng'], true);
+
+        $sumExp = 0;
+        $sumAct = 0;
+        $grandTotal = 0;
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: text/html; charset=utf-8');
+        ?>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Phiếu nhập kho <?= htmlspecialchars($tk['ticket_code']) ?></title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        @page { size: A4; margin: 14mm; }
+        body { font-family: "Times New Roman", Times, serif; color: #111; margin: 0; padding: 20px; background: #fff; font-size: 14px; line-height: 1.5; }
+        .no-print { text-align: right; margin-bottom: 14px; }
+        .btn-dl { padding: 7px 14px; background: #111; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        h2 { text-align: center; margin: 0 0 4px 0; text-transform: uppercase; font-size: 20px; }
+        .sub { text-align: center; font-style: italic; color: #444; margin-bottom: 16px; }
+        .info-grid { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+        .info-grid td { padding: 4px 6px; vertical-align: top; }
+        .items-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        .items-table th, .items-table td { border: 1px solid #222; padding: 6px 8px; }
+        .items-table th { background: #f2f2f2; text-align: center; }
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+        .sign-grid { width: 100%; margin-top: 36px; text-align: center; }
+        .sign-grid td { width: 33.33%; vertical-align: top; padding: 8px; }
+        .sign-space { height: 70px; }
+        @media print { .no-print { display: none !important; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="no-print"><button class="btn-dl" onclick="downloadImpPdf()">Tải lại PDF</button></div>
+    <div id="imp-pdf-content">
+        <h2>PHIẾU NHẬP KHO</h2>
+        <table class="info-grid" style="font-size: 13px; margin-top: 10px;">
+            <tr>
+                <td style="width: 28%; vertical-align: top;">
+                    <div><strong>Mã phiếu nhập:</strong> <?= htmlspecialchars($tk['ticket_code']) ?></div>
+                    <div><strong>Mã đơn hàng:</strong> <?= htmlspecialchars($po['order_code'] ?? $tk['order_code'] ?? '-') ?></div>
+                    <div><strong>Trạng thái:</strong> <?= htmlspecialchars($tk['status'] ?? '-') ?></div>
+                </td>
+                <td style="width: 40%; vertical-align: top;">
+                    <div><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($po['buyer_unit'] ?? $tk['buyer_unit'] ?? 'Cửa hàng Giày') ?></div>
+                    <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['buyer_address'] ?? $tk['buyer_address'] ?? '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></div>
+                    <div><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($po['supplier_name'] ?? $tk['supplier_name'] ?? '-') ?></div>
+                    <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['supplier_address'] ?? $tk['supplier_address'] ?? '-') ?></div>
+                </td>
+                <td style="width: 32%; vertical-align: top;">
+                    <div><strong>Người tạo phiếu nhập:</strong> <?= htmlspecialchars($tk['accountant_name'] ?? $tk['manager_name'] ?? '-') ?></div>
+                    <div><strong>Người phụ trách nhập:</strong> <?= htmlspecialchars($tk['staff_name'] ?? '-') ?></div>
+                    <div><strong>Ngày tạo:</strong> <?= !empty($tk['created_at']) ? date('d/m/Y', strtotime($tk['created_at'])) : '-' ?></div>
+                    <div><strong>Ngày nhập:</strong> <?= !empty($tk['completed_at']) ? date('d/m/Y', strtotime($tk['completed_at'])) : '-' ?></div>
+                </td>
+            </tr>
+        </table>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th style="width: 5%;">STT</th>
+                    <th style="width: 14%;">Mã SKU</th>
+                    <th style="width: 10%;">Hãng</th>
+                    <th>Tên sản phẩm</th>
+                    <th style="width: 13%;">Biến thể</th>
+                    <th style="width: 8%;">SL YC</th>
+                    <th style="width: 8%;">SL TT</th>
+                    <th style="width: 12%;">Đơn giá</th>
+                    <th style="width: 14%;">Thành tiền</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($details as $i => $it):
+                    $exp = (int)($it['quantity'] ?? 0);
+                    $act = (int)($it['processed_qty'] ?? 0);
+                    $unit = (float)($it['import_price'] ?? 0);
+                    $lineQty = $isNotImportedYet ? $exp : $act;
+                    $sub = $lineQty * $unit;
+                    $sumExp += $exp;
+                    $sumAct += $act;
+                    $grandTotal += $sub;
+                ?>
+                    <tr>
+                        <td class="text-center"><?= $i + 1 ?></td>
+                        <td class="text-center"><?= htmlspecialchars($it['sku'] ?: 'N/A') ?></td>
+                        <td class="text-center"><?= htmlspecialchars($it['brand'] ?: '') ?></td>
+                        <td><?= htmlspecialchars($it['product_name'] ?: '') ?></td>
+                        <td class="text-center"><?= htmlspecialchars(($it['color'] ?? '') . ' - ' . ($it['size'] ?? '')) ?></td>
+                        <td class="text-center"><?= $exp ?></td>
+                        <td class="text-center"><strong><?= $isNotImportedYet ? '-' : $act ?></strong></td>
+                        <td class="text-right"><?= number_format($unit, 0, ',', '.') ?> đ</td>
+                        <td class="text-right"><strong><?= number_format($sub, 0, ',', '.') ?> đ</strong></td>
+                    </tr>
+                <?php endforeach; ?>
+                <tr>
+                    <td colspan="5" class="text-right"><strong>TỔNG CỘNG:</strong></td>
+                    <td class="text-center"><strong><?= $sumExp ?></strong></td>
+                    <td class="text-center"><strong><?= $isNotImportedYet ? '-' : $sumAct ?></strong></td>
+                    <td></td>
+                    <td class="text-right"><strong><?= number_format($grandTotal, 0, ',', '.') ?> đ</strong></td>
+                </tr>
+            </tbody>
+        </table>
+        <table class="sign-grid">
+            <tr>
+                <td><strong>Người tạo phiếu</strong><br><em>(Ký, ghi rõ họ tên)</em><div class="sign-space"></div><strong><?= htmlspecialchars($tk['accountant_name'] ?? $tk['manager_name'] ?? '') ?></strong></td>
+                <td><strong>Người phụ trách</strong><br><em>(Ký, ghi rõ họ tên)</em><div class="sign-space"></div><strong><?= htmlspecialchars($tk['staff_name'] ?? '') ?></strong></td>
+                <td><strong>Quản lý kho</strong><br><em>(Ký, ghi rõ họ tên)</em><div class="sign-space"></div><strong><?= htmlspecialchars($tk['manager_name'] ?? '') ?></strong></td>
+            </tr>
+        </table>
+    </div>
+    <script>
+        function downloadImpPdf() {
+            const el = document.getElementById('imp-pdf-content');
+            const filename = <?= json_encode('Phiếu nhập kho ' . $tk['ticket_code'] . '.pdf', JSON_UNESCAPED_UNICODE) ?>;
+            if (typeof html2pdf !== 'undefined') {
+                html2pdf().set({ margin: 10, filename: filename, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from(el).save();
+            } else {
+                window.print();
+            }
+        }
+        window.addEventListener('load', () => setTimeout(downloadImpPdf, 200));
+    </script>
+</body>
+</html>
+        <?php
+        exit;
+    }
+
+    /**
      * AJAX: Trả về toàn bộ hồ sơ của 1 phiếu nhập (chi tiết, hóa đơn, phiếu chi, biên bản, phiếu bù, đối soát)
      */
     public function getFullBundleAjax(): void
@@ -944,6 +1193,11 @@ class ImportWorkflowController
         if ($orderId > 0) {
             $bundle = $this->model->getFullPurchaseOrderBundle($orderId);
         } elseif ($requestId > 0) {
+            if ($role === 'OWNER') {
+                if ($this->model->markRequestInReview($requestId)) {
+                    $this->triggerWorkflowPusher('owner_reviewing', ['request_id' => $requestId, 'status' => 'Đang xử lý']);
+                }
+            }
             $bundle = $this->model->getFullRequestBundle($requestId);
         } elseif ($ticketId > 0) {
             $bundle = $this->model->getFullTicketBundle($ticketId);
@@ -1011,6 +1265,48 @@ class ImportWorkflowController
             ? 'Đã ghi nhận không duyệt phiếu nhập.'
             : 'Không thể cập nhật trạng thái phiếu nhập.';
         header('Location: index.php?page=owner_imports');
+        exit;
+    }
+
+    /**
+     * POST: MANAGER cập nhật phiếu đề nghị nhập (chỉ khi trạng thái Chờ duyệt)
+     */
+    public function handleUpdateImportRequest(): void
+    {
+        $this->requireRoles(['MANAGER']);
+        $requestId = (int)($_POST['request_id'] ?? 0);
+        $approvedId = !empty($_POST['approved_id']) ? (int)$_POST['approved_id'] : null;
+        $note = trim($_POST['note'] ?? '');
+        $variantIds = $_POST['variant_id'] ?? [];
+        $quantities = $_POST['quantity'] ?? [];
+
+        $details = [];
+        if (is_array($variantIds) && is_array($quantities)) {
+            foreach ($variantIds as $idx => $vid) {
+                $v = (int)$vid;
+                $q = (int)($quantities[$idx] ?? 0);
+                if ($v > 0 && $q > 0) {
+                    $details[] = ['variant_id' => $v, 'quantity' => $q];
+                }
+            }
+        }
+
+        if ($requestId <= 0) {
+            $_SESSION['error'] = 'Thiếu mã phiếu đề nghị cần cập nhật.';
+            header('Location: index.php?page=ticket_create&type=IMPORT&view=request');
+            exit;
+        }
+
+        $buyerUnit = isset($_POST['buyer_unit']) ? trim($_POST['buyer_unit']) : null;
+        $buyerAddress = isset($_POST['buyer_address']) ? trim($_POST['buyer_address']) : null;
+        $res = $this->model->updateImportRequest($requestId, $approvedId, $note, $details, $buyerUnit, $buyerAddress);
+        if ($res['status'] === 'success') {
+            $this->triggerWorkflowPusher('import_created', ['request_id' => $requestId]);
+            $_SESSION['success'] = $res['message'];
+        } else {
+            $_SESSION['error'] = $res['message'];
+        }
+        header('Location: index.php?page=ticket_create&type=IMPORT&view=request');
         exit;
     }
 
@@ -1216,15 +1512,20 @@ class ImportWorkflowController
 
     <table class="info-grid">
         <tr>
-            <td style="width: 50%;"><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($tk['supplier_name'] ?: '-') ?></td>
-            <td style="width: 50%;"><strong>Ngày lập phiếu:</strong> <?= date('d/m/Y H:i', strtotime($tk['created_at'])) ?></td>
+            <td style="width: 55%;"><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($tk['buyer_unit'] ?: 'Cửa hàng Giày') ?></td>
+            <td style="width: 45%;"><strong>Người tạo đề nghị:</strong> <?= htmlspecialchars($tk['manager_name'] ?: '-') ?></td>
         </tr>
         <tr>
-            <td><strong>Người đề nghị (Quản lý):</strong> <?= htmlspecialchars($tk['manager_name'] ?: '-') ?></td>
-            <td><strong>Người duyệt (Chủ cửa hàng):</strong> <?= htmlspecialchars($tk['approved_by_name'] ?: '-') ?></td>
+            <td><strong>Địa chỉ:</strong> <?= htmlspecialchars($tk['buyer_address'] ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></td>
+            <td><strong>Người duyệt:</strong> <?= htmlspecialchars($tk['approved_by_name'] ?: '-') ?></td>
         </tr>
         <tr>
-            <td colspan="2"><strong>Ghi chú:</strong> <?= htmlspecialchars($tk['note'] ?: '-') ?></td>
+            <td><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($tk['supplier_name'] ?: '-') ?></td>
+            <td><strong>Ngày tạo:</strong> <?= !empty($tk['created_at']) ? date('d/m/Y', strtotime($tk['created_at'])) : '-' ?></td>
+        </tr>
+        <tr>
+            <td><strong>Địa chỉ:</strong> <?= htmlspecialchars($tk['supplier_address'] ?: '-') ?></td>
+            <td><strong>Ngày duyệt:</strong> <?= !empty($tk['approved_at']) ? date('d/m/Y', strtotime($tk['approved_at'])) : '-' ?></td>
         </tr>
     </table>
 

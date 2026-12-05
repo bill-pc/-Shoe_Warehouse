@@ -8,6 +8,7 @@ $from_date = $from_date ?? '';
 $to_date = $to_date ?? '';
 $badgeMap = [
     'Chờ duyệt'     => 'bg-warning text-dark',
+    'Đang xử lý'    => 'bg-info text-dark',
     'Từ chối duyệt' => 'bg-danger',
     'Đã duyệt'      => 'bg-success',
 ];
@@ -101,7 +102,7 @@ $badgeMap = [
             <div class="modal-body" id="acc_req_body">
                 <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
             </div>
-            <div class="modal-footer justify-content-between">
+            <div class="modal-footer justify-content-end gap-2">
                 <a id="acc_req_pdf_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
                     <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                 </a>
@@ -140,7 +141,7 @@ window.openAccReqModal = async function(requestId) {
             const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
             return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
         };
-        const badgeMap = { 'Chờ duyệt': 'bg-warning text-dark', 'Từ chối duyệt': 'bg-danger', 'Đã duyệt': 'bg-success' };
+        const badgeMap = { 'Chờ duyệt': 'bg-warning text-dark', 'Đang xử lý': 'bg-info text-dark', 'Từ chối duyệt': 'bg-danger', 'Đã duyệt': 'bg-success' };
 
         let grandTotal = 0;
         const rowsHtml = details.map(it => {

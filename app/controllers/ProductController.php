@@ -758,8 +758,26 @@ class ProductController
         $this->checkManager();
 
         if (isset($_POST['variant_id'])) {
-            $variant_id = $_POST['variant_id'];
+            $variant_id = (int)$_POST['variant_id'];
             $db = $this->productModel->getConnection();
+
+            // RÀNG BUỘC: Nếu biến thể đã phát sinh giao dịch nhập/xuất hoặc chứng từ liên quan -> không cho xóa, chỉ cho ngừng hoạt động
+            $rUsed = pg_query_params(
+                $db,
+                "SELECT (
+                    (SELECT COUNT(*) FROM transactions WHERE variant_id = $1) +
+                    (SELECT COUNT(*) FROM ticket_details WHERE variant_id = $1) +
+                    (SELECT COUNT(*) FROM request_details WHERE variant_id = $1) +
+                    (SELECT COUNT(*) FROM warehouse_record_details WHERE variant_id = $1)
+                ) AS used_cnt",
+                [$variant_id]
+            );
+            $usedCnt = $rUsed ? (int)pg_fetch_result($rUsed, 0, 'used_cnt') : 0;
+            if ($usedCnt > 0) {
+                $_SESSION['error'] = "Không thể xóa biến thể này vì đã phát sinh giao dịch nhập/xuất hoặc chứng từ liên quan! Vui lòng chuyển sang trạng thái ngừng hoạt động thay vì xóa.";
+                header("Location: " . ($_SERVER['HTTP_REFERER'] ?? 'index.php?page=categories'));
+                exit;
+            }
 
             pg_query($db, "BEGIN");
             try {

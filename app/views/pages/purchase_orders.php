@@ -33,6 +33,20 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                 <option value="">Tất cả trạng thái</option>
                 <option value="Đã khởi tạo" <?= $filter_status === 'Đã khởi tạo' ? 'selected' : '' ?>>Đã khởi tạo</option>
                 <option value="Đã tạo phiếu nhập" <?= $filter_status === 'Đã tạo phiếu nhập' ? 'selected' : '' ?>>Đã tạo phiếu nhập</option>
+                <option value="Hoàn thành" <?= $filter_status === 'Hoàn thành' ? 'selected' : '' ?>>Hoàn thành</option>
+            </select>
+            <?php
+                $filter_diff = $_GET['filter_diff'] ?? '';
+                if ($filter_diff === 'diff') {
+                    $orders = array_values(array_filter($orders, fn($o) => ($o['is_diff'] ?? false) === 't' || ($o['is_diff'] ?? false) === true));
+                } elseif ($filter_diff === 'match') {
+                    $orders = array_values(array_filter($orders, fn($o) => !(($o['is_diff'] ?? false) === 't' || ($o['is_diff'] ?? false) === true)));
+                }
+            ?>
+            <select name="filter_diff" class="form-select form-select-sm" style="width: auto;">
+                <option value="">Tất cả (Sai lệch)</option>
+                <option value="diff" <?= $filter_diff === 'diff' ? 'selected' : '' ?>>Có sai lệch</option>
+                <option value="match" <?= $filter_diff === 'match' ? 'selected' : '' ?>>Không sai lệch</option>
             </select>
             <input type="date" name="from_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($from_date) ?>" title="Từ ngày">
             <input type="date" name="to_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($to_date) ?>" title="Đến ngày">
@@ -125,13 +139,16 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                             <th>Người lập đơn</th>
                             <th class="text-end">Tổng tiền</th>
                             <th>Trạng thái</th>
+                            <th>Sai lệch</th>
                             <th>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($orders)): ?>
-                            <tr><td colspan="8" class="py-4 text-muted">Chưa có đơn mua hàng nào.</td></tr>
-                        <?php else: foreach ($orders as $o): ?>
+                            <tr><td colspan="9" class="py-4 text-muted">Chưa có đơn mua hàng nào.</td></tr>
+                        <?php else: foreach ($orders as $o):
+                            $poIsDiff = (($o['is_diff'] ?? false) === 't' || ($o['is_diff'] ?? false) === true);
+                        ?>
                             <tr>
                                 <td class="text-start ps-3 fw-bold text-primary"><?= htmlspecialchars($o['order_code']) ?></td>
                                 <td class="fw-semibold"><?= htmlspecialchars($o['request_code']) ?></td>
@@ -139,7 +156,17 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
                                 <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td>
                                 <td><?= htmlspecialchars($o['created_by_name'] ?: '-') ?></td>
                                 <td class="text-end fw-bold text-danger"><?= number_format((float)$o['total_amount'], 0, ',', '.') ?> đ</td>
-                                <td><span class="badge bg-success"><?= htmlspecialchars($o['status']) ?></span></td>
+                                <?php
+                                    $poBadge = 'bg-info text-dark';
+                                    if ($o['status'] === 'Đã tạo phiếu nhập') $poBadge = 'bg-primary';
+                                    elseif ($o['status'] === 'Hoàn thành') $poBadge = 'bg-success';
+                                ?>
+                                <td><span class="badge <?= $poBadge ?>"><?= htmlspecialchars($o['status']) ?></span></td>
+                                <td>
+                                    <?php if ($poIsDiff): ?>
+                                        <i class="fas fa-check-square text-danger fs-5" title="Có sai lệch số lượng"></i>
+                                    <?php endif; ?>
+                                </td>
                                 <td>
                                     <button type="button" class="btn btn-sm fw-bold bg-white text-dark border border-dark px-3" onclick="openPoDetailModal(<?= (int)$o['order_id'] ?>)">
                                         Xem
@@ -183,7 +210,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
             <div class="modal-body" id="po_modal_body">
                 <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
             </div>
-            <div class="modal-footer justify-content-between">
+            <div class="modal-footer justify-content-end gap-2">
                 <a id="po_modal_export_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
                     <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                 </a>
@@ -357,14 +384,21 @@ window.openPoDetailModal = async function(orderId) {
 
         bodyEl.innerHTML = `
             <div class="p-3 rounded mb-3 small" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);">
-                <div class="row g-2">
-                    <div class="col-md-4"><strong>Mã đơn hàng:</strong> <span class="text-warning fw-bold">${esc(po.order_code)}</span></div>
-                    <div class="col-md-4"><strong>Phiếu đề nghị:</strong> ${esc(tk.request_code || tk.ticket_code)}</div>
-                    <div class="col-md-4"><strong>Trạng thái:</strong> <span class="badge bg-success">${esc(po.status)}</span></div>
-                    <div class="col-md-4"><strong>Người lập đơn:</strong> ${esc(po.created_by_name || '-')}</div>
-                    <div class="col-md-4"><strong>Ngày lập đơn:</strong> ${esc(fmtDateTime(po.created_at))}</div>
-                    <div class="col-md-4"><strong>Chủ cửa hàng duyệt:</strong> ${esc(tk.approved_by_name || '-')}</div>
-                    <div class="col-md-12"><strong>Ghi chú:</strong> ${esc(po.note || '-')}</div>
+                <div class="row g-3">
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Mã đơn hàng:</strong> <span class="text-warning fw-bold">${esc(po.order_code)}</span></div>
+                        <div><strong>Mã phiếu đề nghị:</strong> ${esc(tk.request_code || tk.ticket_code)}</div>
+                        <div><strong>Ngày lập đơn hàng:</strong> ${esc(fmtDateTime(po.created_at))}</div>
+                    </div>
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Người lập đơn hàng:</strong> ${esc(po.created_by_name || '-')}</div>
+                        <div><strong>Người lập đề nghị:</strong> ${esc(po.manager_name || tk.manager_name || '-')}</div>
+                        <div><strong>Người duyệt:</strong> ${esc(po.approved_by_name || tk.approved_by_name || '-')}</div>
+                    </div>
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Trạng thái:</strong> <span class="badge ${po.status === 'Hoàn thành' ? 'bg-success' : (po.status === 'Đã tạo phiếu nhập' ? 'bg-primary' : 'bg-info text-dark')}">${esc(po.status)}</span></div>
+                        <div><strong>Ghi chú:</strong> ${esc(po.note || '-')}</div>
+                    </div>
                 </div>
             </div>
             <div class="table-responsive">

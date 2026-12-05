@@ -201,7 +201,7 @@ $badgeMap = [
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer justify-content-between">
+                <div class="modal-footer justify-content-end gap-2">
                     <div>
                         <button type="button" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;" onclick="exportPaymentFromModal('pdf')">
                             <i class="fas fa-file-pdf me-1"></i>Xuất PDF

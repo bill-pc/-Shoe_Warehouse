@@ -10,15 +10,24 @@ class CategoryModel
         $this->conn = getConnection();
     }
 
-    // lấy danh sách hãng giày
+    // lấy danh sách hãng giày (kèm nhà cung cấp)
     public function getAll()
     {
-        $sql = "SELECT category_id, category_name, logo, created_at, status 
-                FROM categories 
-                WHERE is_deleted = false 
-                ORDER BY category_id ASC";
+        $sql = "SELECT c.category_id, c.category_name, c.logo, c.created_at, c.status, c.supplier_id,
+                       s.supplier_name
+                FROM categories c
+                LEFT JOIN suppliers s ON c.supplier_id = s.supplier_id
+                WHERE c.is_deleted = false 
+                ORDER BY c.category_id ASC";
         $result = pg_query($this->conn, $sql);
         return $result ? pg_fetch_all($result) : [];
+    }
+
+    public function getActiveSuppliers()
+    {
+        $sql = "SELECT supplier_id, supplier_name FROM suppliers WHERE is_deleted = false AND COALESCE(status, true) = true ORDER BY supplier_name ASC";
+        $result = pg_query($this->conn, $sql);
+        return $result ? (pg_fetch_all($result) ?: []) : [];
     }
 
     // lấy thông tin chi tiết 1 hãng
@@ -57,12 +66,12 @@ class CategoryModel
 
 
 
-    // thêm hãng mới
-    public function create($category_name, $logo, $created_by) // Thêm tham số $created_by
+    // thêm hãng mới (gắn với nhà cung cấp)
+    public function create($category_name, $logo, $created_by, $supplier_id = null)
     {
-        $sql = "INSERT INTO categories (category_name, logo, is_deleted, created_at, created_by)
-            VALUES ($1, $2, false, NOW(), $3)";
-        return pg_query_params($this->conn, $sql, [trim($category_name), $logo, $created_by]);
+        $sql = "INSERT INTO categories (category_name, logo, is_deleted, created_at, created_by, supplier_id)
+            VALUES ($1, $2, false, NOW(), $3, $4)";
+        return pg_query_params($this->conn, $sql, [trim($category_name), $logo, $created_by, $supplier_id ? (int)$supplier_id : null]);
     }
 
     // cập nhật

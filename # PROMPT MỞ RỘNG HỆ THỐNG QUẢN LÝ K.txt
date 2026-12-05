@@ -621,3 +621,26 @@ Hãy triển khai theo thứ tự:
 - Khi khớp hoàn toàn, phiếu gốc và phiếu nhập bù chuyển thành `Đã hoàn thành`.
 
 **Yêu cầu cuối cùng:** Hãy bám sát nghiệp vụ được mô tả. Không tự ý thêm chức năng, thay đổi vai trò, thay đổi thứ tự quy trình hoặc phát sinh nghiệp vụ kế toán ngoài phạm vi hai chức năng chính: ghi nhận công nợ và đối soát chứng từ. Nếu cần thay đổi database, phải giải thích rõ vì sao trước khi thực hiện.
+
+
+
+
+
+
+
+TRUNCATE TABLE 
+public.documents ,
+public.product_variants ,
+public.purchase_orders ,
+public.reconciliation_records, 
+public.request_details,
+public.requests ,
+public.shelves ,
+public.system_audit_logs ,
+public.ticket_details,
+public.ticket_import_temp,
+public.tickets ,
+public.transactions,
+public.warehouse_record_details ,
+public.warehouse_records 
+RESTART IDENTITY CASCADE;

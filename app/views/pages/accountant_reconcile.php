@@ -166,7 +166,7 @@ $to_date = $to_date ?? '';
                 <div class="modal-body" id="acc_rec_body" style="max-height: 74vh; overflow-y: auto;">
                     <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
                 </div>
-                <div class="modal-footer justify-content-between">
+                <div class="modal-footer justify-content-end gap-2">
                     <a id="acc_rec_pdf_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
                         <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                     </a>

@@ -5,6 +5,7 @@
 
 let currentImportTicketId = null;
 let currentImportTicketCode = "";
+let currentImportTicketLocked = false;
 let importTicketItems = [];
 let importScannedData = [];
 let importSelectedFiles = [];
@@ -17,12 +18,13 @@ document.getElementById('addProductModal').addEventListener('show.bs.modal', loa
 document.getElementById('addProductModal').addEventListener('hidden.bs.modal', resetImportModal);
 
 function resetImportModal() {
-    if (currentImportTicketId) {
+    if (currentImportTicketId && !currentImportTicketLocked) {
         fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentImportTicketId}&status=PAUSED`, { method: 'POST' });
     }
 
     currentImportTicketId = null;
     currentImportTicketCode = "";
+    currentImportTicketLocked = false;
     importTicketItems = [];
     importScannedData = [];
     importSelectedFiles = [];
@@ -131,10 +133,10 @@ async function loadMyImportTickets() {
 
         list.innerHTML = tickets.map(t => `
             <div class="list-group-item bg-dark text-white border-secondary mb-2 rounded-1 p-3 cursor-pointer" 
-                 onclick="openImportTicket(${t.ticket_id}, '${t.ticket_code}')">
+                 onclick="openImportTicket(${t.ticket_id}, '${t.ticket_code}', '${t.status}')">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="fw-bold text-info"><i class="fas fa-truck-loading me-2"></i>${t.ticket_code}</span>
-                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : 'bg-primary'}">${t.status}</span>
+                    <span class="badge ${t.status === 'Tạm ngừng' ? 'bg-warning text-dark' : (t.status === 'Chờ lập biên bản' ? 'bg-info text-dark' : 'bg-primary')}">${t.status}</span>
                 </div>
             </div>
         `).join('');
@@ -142,9 +144,10 @@ async function loadMyImportTickets() {
 }
 
 // 2. MỞ PHIẾU CHI TIẾT
-async function openImportTicket(ticketId, ticketCode) {
+async function openImportTicket(ticketId, ticketCode, ticketStatus = '') {
     currentImportTicketId = ticketId;
     currentImportTicketCode = ticketCode;
+    currentImportTicketLocked = (ticketStatus === 'Chờ lập biên bản');
     importSelectedFiles = [];
     importScannedData = [];
     activeScannedIndex = -1;
@@ -169,11 +172,21 @@ async function openImportTicket(ticketId, ticketCode) {
 
     document.getElementById('import_right_default').classList.add('d-none');
     const tabsHeader = document.getElementById('import_tabs_header');
-    if (tabsHeader) tabsHeader.classList.remove('d-none');
-    switchImportTab('ai');
-    document.getElementById('import_ai_upload_zone').classList.remove('d-none');
-
-    fetch(`index.php?page=tickets&action=update_status&ticket_id=${ticketId}&status=PROCESSING`, { method: 'POST' });
+    const aiUploadZone = document.getElementById('import_ai_upload_zone');
+    const completeBtn = document.getElementById('btn_complete_import');
+    if (currentImportTicketLocked) {
+        if (tabsHeader) tabsHeader.classList.add('d-none');
+        if (aiUploadZone) aiUploadZone.classList.add('d-none');
+        if (completeBtn) {
+            completeBtn.classList.add('d-none');
+            completeBtn.disabled = true;
+        }
+    } else {
+        if (tabsHeader) tabsHeader.classList.remove('d-none');
+        switchImportTab('ai');
+        if (aiUploadZone) aiUploadZone.classList.remove('d-none');
+        fetch(`index.php?page=tickets&action=update_status&ticket_id=${ticketId}&status=PROCESSING`, { method: 'POST' });
+    }
     loadImportTicketItems();
 }
 
@@ -266,13 +279,17 @@ function renderImportItemsUI() {
         `;
     }).join('');
 
-    // Hiện nút Hoàn Tất khi tất cả các dòng biến thể đều đã được Lưu nháp ít nhất 1 lần
+    // Hiện nút Hoàn Tất khi tất cả các dòng biến thể đều đã được Lưu nháp ít nhất 1 lần và phiếu chưa khóa (Chờ lập biên bản)
     const allSavedTemp = importTicketItems.length > 0 && importTicketItems.every(item => isImportItemProcessed(item));
-
-    if (allSavedTemp) {
-        document.getElementById('btn_complete_import').classList.remove('d-none');
-    } else {
-        document.getElementById('btn_complete_import').classList.add('d-none');
+    const completeBtn = document.getElementById('btn_complete_import');
+    if (completeBtn) {
+        if (allSavedTemp && !currentImportTicketLocked) {
+            completeBtn.classList.remove('d-none');
+            completeBtn.disabled = false;
+        } else {
+            completeBtn.classList.add('d-none');
+            completeBtn.disabled = true;
+        }
     }
 
 }
@@ -1108,7 +1125,7 @@ async function saveTempImport(e) {
 
 // 8. CHỐT SỔ CUỐI CÙNG (CÓ CONFIRM GHI NHẬN TRẠNG THÁI)
 async function completeImportTicket() {
-    if (!confirm("Hệ thống sẽ cộng tồn kho, lưu đồ thị mảng Kệ và ghi nhận trạng thái (KHỚP / THIẾU / DƯ). Bạn chắc chắn chốt phiếu?")) return;
+    if (!confirm("Xác nhận lưu tạm phiếu này?")) return;
 
     const btn = document.getElementById('btn_complete_import');
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ĐANG XỬ LÝ...';
@@ -1122,7 +1139,7 @@ async function completeImportTicket() {
         const data = await res.json();
 
         if (data.status === 'success') {
-            alert(`NHẬP KHO THÀNH CÔNG!\nTrạng thái phiếu: ${data.final_status || 'Hoàn tất'}`);
+            alert("Phiếu đã lưu tạm, cần Kế toán lập Biên bản nhập kho để cập nhật tồn kho");
             window.location.reload();
         } else {
             alert("Lỗi: " + data.message);
@@ -1199,6 +1216,17 @@ function editImportItem(variantId) {
 
     // Mở bảng cho phép xếp kệ lại từ đầu nếu sửa số lượng
     loadPutawayLocations(variantId);
+
+    // Nếu phiếu đang Chờ lập biên bản (đã khóa) -> chỉ cho xem, ẩn nút lưu nháp & disable ô nhập
+    const formSubmitBtn = document.querySelector('#form_temp_import button[type="submit"]');
+    if (formSubmitBtn) {
+        formSubmitBtn.classList.toggle('d-none', currentImportTicketLocked);
+        formSubmitBtn.disabled = currentImportTicketLocked;
+    }
+    const qtyEl = document.getElementById('import_actual_qty');
+    if (qtyEl) qtyEl.readOnly = currentImportTicketLocked;
+    const noteEl = document.getElementById('import_note');
+    if (noteEl) noteEl.readOnly = currentImportTicketLocked;
 }
 
 /**
@@ -1208,7 +1236,10 @@ function editImportItem(variantId) {
 function backToImportTickets() {
     const tabsHeader = document.getElementById('import_tabs_header');
     if (tabsHeader) tabsHeader.classList.add('d-none');
-    fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentImportTicketId}&status=PAUSED`, { method: 'POST' });
+    if (currentImportTicketId && !currentImportTicketLocked) {
+        fetch(`index.php?page=tickets&action=update_status&ticket_id=${currentImportTicketId}&status=PAUSED`, { method: 'POST' });
+    }
+    currentImportTicketLocked = false;
     loadMyImportTickets();
 }
 

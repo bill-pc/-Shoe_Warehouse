@@ -30,11 +30,23 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                 <a href="index.php?page=dashboard">Tổng quan</a>
             </li>
 
+            <?php if ($currentRole === 'MANAGER'): ?>
+                <li class="<?= $page === 'owner_suppliers' ? 'active' : '' ?>">
+                    <a href="index.php?page=owner_suppliers">Quản lý nhà cung cấp</a>
+                </li>
+            <?php endif; ?>
+
             <?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
                 <li class="<?= $page === 'categories' ? 'active' : '' ?>">
                     <a href="index.php?page=categories">
                         <?= ($currentRole === 'MANAGER') ? 'Quản lý danh mục' : 'Quản lý sản phẩm' ?>
                     </a>
+                </li>
+            <?php endif; ?>
+
+            <?php if ($currentRole === 'MANAGER'): ?>
+                <li class="<?= $page === 'owner_prices' ? 'active' : '' ?>">
+                    <a href="index.php?page=owner_prices">Quản lý giá sản phẩm</a>
                 </li>
             <?php endif; ?>
 
@@ -45,8 +57,46 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
             <?php endif; ?>
 
             <?php if ($currentRole === 'OWNER'): ?>
-                <li class="<?= $page === 'owner_imports' ? 'active' : '' ?>">
-                    <a href="index.php?page=owner_imports">Duyệt phiếu <span id="nav-badge-owner-imports" class="badge rounded-pill bg-danger ms-1 d-none">!</span></a>
+                <?php
+                $ownerReqType = strtoupper($_GET['req_type'] ?? 'IMPORT');
+                $isOwnerApproveActive = ($page === 'owner_imports');
+                ?>
+                <li class="nav-item <?= $isOwnerApproveActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ownerApproveMenu" aria-expanded="false">
+                        <span>Duyệt phiếu <span id="nav-badge-owner-imports" class="badge rounded-pill bg-danger ms-1 d-none">!</span></span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isOwnerApproveActive ? 'show' : '' ?>" id="ownerApproveMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=owner_imports&req_type=IMPORT" class="ticket-link <?= ($isOwnerApproveActive && $ownerReqType !== 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Duyệt phiếu nhập
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=owner_imports&req_type=EXPORT" class="ticket-link <?= ($isOwnerApproveActive && $ownerReqType === 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Duyệt phiếu xuất
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+                <?php $isOwnerTicketListActive = ($page === 'ticket_create'); ?>
+                <li class="nav-item <?= $isOwnerTicketListActive ? 'active' : '' ?>">
+                    <a href="#" class="d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#ownerTicketMenu" aria-expanded="false">
+                        <span>Danh sách phiếu</span>
+                        <i class="fas fa-caret-down"></i>
+                    </a>
+                    <ul class="collapse list-unstyled ms-3 mt-2 <?= $isOwnerTicketListActive ? 'show' : '' ?>" id="ownerTicketMenu">
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=IMPORT&view=warehouse" class="ticket-link <?= ($isOwnerTicketListActive && ($_GET['type'] ?? '') === 'IMPORT') ? 'ticket-active' : '' ?>">
+                                + Phiếu nhập kho
+                            </a>
+                        </li>
+                        <li class="mb-2">
+                            <a href="index.php?page=ticket_create&type=EXPORT" class="ticket-link <?= ($isOwnerTicketListActive && ($_GET['type'] ?? '') === 'EXPORT') ? 'ticket-active' : '' ?>">
+                                + Phiếu xuất kho
+                            </a>
+                        </li>
+                    </ul>
                 </li>
                 <?php $isOwnerDocActive = in_array($page, ['accountant_requests', 'purchase_orders', 'warehouse_records', 'purchase_invoices', 'owner_reconciliations']); ?>
                 <li class="nav-item <?= $isOwnerDocActive ? 'active' : '' ?>">
@@ -177,12 +227,6 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                     </ul>
                 </li>
 
-                <li class="<?= $page === 'owner_prices' ? 'active' : '' ?>">
-                    <a href="index.php?page=owner_prices">Quản lý giá sản phẩm</a>
-                </li>
-                <li class="<?= $page === 'owner_suppliers' ? 'active' : '' ?>">
-                    <a href="index.php?page=owner_suppliers">Quản lý nhà cung cấp</a>
-                </li>
                 <li class="<?= $page === 'report' ? 'active' : '' ?>">
                     <a href="index.php?page=report">Xem thống kê</a>
                 </li>
@@ -290,6 +334,25 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
             if (act === 'import_created') {
                 showBadge('nav-badge-owner-imports');
                 softReloadIfOn(['owner_imports', 'accountant_requests']);
+            } else if (act === 'owner_reviewing') {
+                if (data && data.request_id) {
+                    const row = document.getElementById('row-ticket-' + data.request_id);
+                    if (row) {
+                        const statusCell = row.querySelector('.ticket-status-cell');
+                        if (statusCell) {
+                            statusCell.innerHTML = '<span class="badge bg-info text-dark">Đang xử lý</span>';
+                        }
+                        const editBtn = row.querySelector('button[onclick*="openEditRequestModal"]');
+                        if (editBtn) editBtn.remove();
+                        const delForm = row.querySelector('.form-delete-ticket');
+                        if (delForm) delForm.remove();
+                        const actionCell = row.lastElementChild;
+                        if (actionCell && !actionCell.querySelector('.lock-span')) {
+                            actionCell.insertAdjacentHTML('beforeend', ' <span class="text-muted small ms-1 lock-span"><i class="fas fa-lock"></i> Khóa sửa</span>');
+                        }
+                    }
+                }
+                softReloadIfOn(['ticket_create', 'accountant_requests']);
             } else if (act === 'owner_approved' || act === 'owner_rejected' || act === 'import_approved' || act === 'import_rejected') {
                 showBadge('nav-badge-mgr-req');
                 showBadge('nav-badge-acc-docs');
@@ -308,6 +371,14 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
                 showBadge('nav-badge-acc-rec');
                 showBadge('nav-badge-mgr-list');
                 softReloadIfOn(['warehouse_records', 'ticket_create', 'staff_ticket_history']);
+            } else if (act === 'import_unlocked') {
+                if (typeof window.loadMyImportTickets === 'function') {
+                    window.loadMyImportTickets();
+                }
+                if (typeof window.updateNotificationBadges === 'function') {
+                    window.updateNotificationBadges();
+                }
+                softReloadIfOn(['ticket_create', 'warehouse_records', 'staff_ticket_history']);
             } else if (act === 'record_created') {
                 showBadge('nav-badge-owner-docs');
                 if (typeof window.updateNotificationBadges === 'function') {
@@ -320,9 +391,31 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
             }
         });
 
-        ch.bind('ticket-status-changed', function() {
+        ch.bind('ticket-status-changed', function(data) {
             showBadge('nav-badge-mgr-list');
             showBadge('nav-badge-acc-tickets');
+            if (data && data.ticket_id && data.status) {
+                const row = document.getElementById('row-ticket-' + data.ticket_id);
+                if (row) {
+                    const statusCell = row.querySelector('.ticket-status-cell');
+                    if (statusCell) {
+                        let cls = 'bg-secondary';
+                        let label = data.status;
+                        if (data.status === 'Đang xử lý' || data.status === 'Chờ nhập hàng') cls = 'bg-info text-dark';
+                        else if (data.status === 'Chờ xử lý' || data.status === 'Chờ duyệt') cls = 'bg-warning text-dark';
+                        else if (data.status === 'Tạm ngừng' || data.status === 'Có sai lệch') cls = 'bg-danger text-white';
+                        else if (data.status === 'Chờ lập biên bản') { cls = 'bg-primary text-white'; label = 'Đã nhập — Chờ lập biên bản'; }
+                        else if (data.status === 'Đã hoàn thành') cls = 'bg-success text-white';
+                        statusCell.innerHTML = '<span class="badge ' + cls + '">' + label + '</span>';
+                    }
+                    if (data.status === 'Đang xử lý') {
+                        const btnEdit = row.querySelector('.btn-change-staff');
+                        if (btnEdit) btnEdit.remove();
+                        const delForm = row.querySelector('.form-delete-ticket');
+                        if (delForm) delForm.remove();
+                    }
+                }
+            }
             softReloadIfOn(['ticket_create', 'staff_ticket_history']);
         });
 

@@ -318,11 +318,17 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.addEventListener('click', function () {
                 const ticketId = this.getAttribute('data-ticket-id');
                 const ticketCode = this.getAttribute('data-ticket-code');
+                const staffId = this.getAttribute('data-staff-id') || '';
                 const staffName = this.getAttribute('data-staff-name');
+                const ticketNote = this.getAttribute('data-ticket-note') || '';
 
                 document.getElementById('modal_ticket_id').value = ticketId;
                 document.getElementById('modal_ticket_code').value = ticketCode;
                 document.getElementById('modal_current_staff').value = staffName;
+                const newStaffSel = document.getElementById('modal_new_staff_id');
+                if (newStaffSel && staffId) newStaffSel.value = staffId;
+                const noteEl = document.getElementById('modal_ticket_note');
+                if (noteEl) noteEl.value = ticketNote;
             });
         });
     }
@@ -336,10 +342,104 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.addEventListener('click', function () {
                 const ticketId = this.getAttribute('data-ticket-id');
                 const ticketCode = this.getAttribute('data-ticket-code');
+                const ticketStatus = this.getAttribute('data-ticket-status') || '';
+                const ticketOrder = this.getAttribute('data-ticket-order') || '-';
+                const ticketCreated = this.getAttribute('data-ticket-created') || '-';
+                const ticketCompleted = this.getAttribute('data-ticket-completed') || '-';
+                const ticketCreator = this.getAttribute('data-ticket-creator') || '-';
+                const ticketStaff = this.getAttribute('data-ticket-staff') || '-';
+                const ticketNote = this.getAttribute('data-ticket-note') || '-';
 
                 document.getElementById('view_ticket_code').textContent = ticketCode;
+
+                const headerBox = document.getElementById('ticketDetailHeaderInfo');
+                const escH = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                const renderHeader = (info) => {
+                    if (!headerBox) return;
+                    const st = info.status || '-';
+                    let stCls = 'bg-secondary';
+                    if (st === 'Chờ xử lý' || st === 'Chờ duyệt') stCls = 'bg-warning text-dark';
+                    else if (st === 'Đang xử lý' || st === 'Chờ nhập hàng') stCls = 'bg-info text-dark';
+                    else if (st === 'Tạm ngừng' || st === 'Có sai lệch') stCls = 'bg-danger';
+                    else if (st === 'Chờ lập biên bản') stCls = 'bg-primary';
+                    else if (st === 'Đã hoàn thành') stCls = 'bg-success';
+                    headerBox.innerHTML = `
+                        <div class="row g-3">
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>Mã phiếu:</strong> <span class="text-warning fw-bold">${escH(info.code)}</span></div>
+                                <div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>
+                                <div><strong>Ngày tạo phiếu nhập:</strong> ${escH(info.created || '-')}</div>
+                            </div>
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>Người tạo phiếu nhập:</strong> ${escH(info.creator || '-')}</div>
+                                <div><strong>Nhân viên nhập:</strong> ${escH(info.staff || '-')}</div>
+                                <div><strong>Ngày nhập:</strong> ${escH(info.completed || '-')}</div>
+                            </div>
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>Trạng thái:</strong> <span class="badge ${stCls}">${escH(st)}</span></div>
+                                <div><strong>Ghi chú:</strong> ${escH(info.note || '-')}</div>
+                            </div>
+                        </div>
+                    `;
+                };
+                renderHeader({
+                    code: ticketCode,
+                    order: ticketOrder,
+                    created: ticketCreated,
+                    creator: ticketCreator,
+                    staff: ticketStaff,
+                    completed: ticketCompleted,
+                    status: ticketStatus,
+                    note: ticketNote
+                });
+                // Bổ sung thông tin mã đơn hàng & người tạo phiếu từ workflow_bundle_ajax nếu có
+                fetch(`index.php?page=workflow_bundle_ajax&ticket_id=${ticketId}`)
+                    .then(r => r.json())
+                    .then(j => {
+                        if (j && j.status === 'success' && j.data && j.data.ticket) {
+                            const tk = j.data.ticket;
+                            const po = j.data.purchase_order || {};
+                            const fmtDt = raw => {
+                                if (!raw) return '-';
+                                const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+                                return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
+                            };
+                            renderHeader({
+                                code: tk.ticket_code || ticketCode,
+                                order: po.order_code || tk.order_code || ticketOrder,
+                                created: tk.created_at ? fmtDt(tk.created_at) : ticketCreated,
+                                creator: tk.accountant_name || tk.manager_name || ticketCreator,
+                                staff: tk.staff_name || ticketStaff,
+                                completed: tk.completed_at ? fmtDt(tk.completed_at) : ticketCompleted,
+                                status: tk.status || ticketStatus,
+                                note: tk.note || ticketNote
+                            });
+                        }
+                    })
+                    .catch(() => {});
+
+                const unlockForm = document.getElementById('unlockImportForm');
+                const unlockInput = document.getElementById('unlock_ticket_id');
+                if (unlockForm && unlockInput) {
+                    if (ticketStatus === 'Chờ lập biên bản') {
+                        unlockInput.value = ticketId;
+                        unlockForm.classList.remove('d-none');
+                    } else {
+                        unlockInput.value = '';
+                        unlockForm.classList.add('d-none');
+                    }
+                }
+                const pdfExportBtn = document.getElementById('btn_export_import_ticket_pdf');
+                if (pdfExportBtn) {
+                    pdfExportBtn.href = `index.php?page=workflow_export_import_ticket_pdf&ticket_id=${ticketId}`;
+                    pdfExportBtn.classList.remove('d-none');
+                }
+                const isCompleted = (ticketStatus === 'Đã hoàn thành');
+                const qrTh = document.getElementById('th_detail_qr_col');
+                if (qrTh) qrTh.classList.toggle('d-none', !isCompleted);
+
                 const tbody = document.getElementById('detailModalBody');
-                tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="${isCompleted ? 12 : 11}" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>`;
 
                 fetch(`index.php?page=tickets&action=get_ticket_details&ticket_id=${ticketId}`)
                     .then(res => res.json())
@@ -356,17 +456,28 @@ document.addEventListener('DOMContentLoaded', function () {
                             return;
                         }
 
+                        const isNotImportedYet = ['Chờ nhập hàng', 'Chờ xử lý', 'Đang xử lý', 'Tạm ngừng'].includes(ticketStatus);
+                        let sumExpected = 0;
+                        let sumActual = 0;
+                        let grandTotal = 0;
+
                         data.forEach(item => {
                             const imgSrc = item.product_image ? `assets/img_product/${item.product_image}` : 'assets/images/placeholder.png';
                             let expected = parseInt(item.quantity) || 0;
                             let actual = parseInt(item.processed_qty) || 0;
+                            let unitPrice = Number(item.import_price || 0);
+                            let lineQty = isNotImportedYet ? expected : actual;
+                            let lineTotal = lineQty * unitPrice;
+                            sumExpected += expected;
+                            sumActual += actual;
+                            grandTotal += lineTotal;
                             let diffNum = actual - expected;
 
                             let diffHtml = '';
                             let locationList = [];
                             let cleanNote = '';
 
-                            if (Array.isArray(item.formatted_locations) && item.formatted_locations.length > 0) {
+                            if (!isNotImportedYet && Array.isArray(item.formatted_locations) && item.formatted_locations.length > 0) {
                                 locationList = item.formatted_locations;
                             }
 
@@ -421,12 +532,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
                             let noteHtml = cleanNote ? `<span class="small text-muted">${cleanNote}</span>` : `<span class="text-black-50">-</span>`;
 
-                            if (diffNum !== 0) {
-                                let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
-                                let colorClass = diffNum > 0 ? 'text-info' : 'text-danger';
-                                diffHtml = `<span class="fw-bold ${colorClass}">${diffStr}</span>`;
+                            let actualHtml = '';
+                            if (isNotImportedYet) {
+                                actualHtml = `<span class="text-white-50">-</span>`;
+                                diffHtml = `<span class="text-white-50">-</span>`;
+                                locationHtml = `<span class="text-white-50">-</span>`;
                             } else {
-                                diffHtml = `<span class="text-success fw-bold"><i class="fas fa-check"></i> Khớp</span>`;
+                                actualHtml = `<span class="fw-bold fs-5 ${diffNum !== 0 ? 'text-danger' : 'text-success'}">${actual}</span>`;
+                                if (diffNum !== 0) {
+                                    let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
+                                    let colorClass = diffNum > 0 ? 'text-info' : 'text-danger';
+                                    diffHtml = `<span class="fw-bold ${colorClass}">${diffStr}</span>`;
+                                } else {
+                                    diffHtml = `<span class="text-success fw-bold"><i class="fas fa-check"></i> Khớp</span>`;
+                                }
                             }
 
                             tbody.innerHTML += `
@@ -445,8 +564,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div class="variant-tag mt-1">Size ${item.size}</div>
                                     </td>
                                     <td><span class="fw-bold fs-5">${expected}</span></td>
-                                    <td><span class="fw-bold fs-5 ${diffNum !== 0 ? 'text-danger' : 'text-success'}">${actual}</span></td>
+                                    <td>${actualHtml}</td>
                                     <td>${diffHtml}</td>
+                                    <td class="text-end small">${unitPrice.toLocaleString('vi-VN')} đ</td>
+                                    <td class="text-end fw-bold text-warning">${lineTotal.toLocaleString('vi-VN')} đ</td>
                                     <td>
                                         <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
                                             ${locationHtml}
@@ -457,6 +578,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                             ${noteHtml}
                                         </div>
                                     </td>
+                                    ${isCompleted ? `
                                     <td class="text-center pe-4">
                                         <button type="button" class="btn btn-sm btn-outline-dark"
                                             onclick="printImportTicketQR('${item.sku || ''}', '${item.product_name.replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${item.color}', '${item.size}', '${item.variant_id}', '${item.import_date || ''}', '${item.staff_id || ''}', '${(item.staff_name || '').replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${ticketId}', '${ticketCode}')"
@@ -464,11 +586,23 @@ document.addEventListener('DOMContentLoaded', function () {
                                             <i class="fas fa-qrcode"></i>
                                         </button>
                                     </td>
+                                    ` : ''}
 
                                 </tr>
                             `;
 
                         });
+                        tbody.innerHTML += `
+                            <tr style="background: rgba(0,0,0,0.35);">
+                                <td colspan="4" class="text-end fw-bold">TỔNG CỘNG:</td>
+                                <td class="fw-bold">${sumExpected}</td>
+                                <td class="fw-bold">${isNotImportedYet ? '-' : sumActual}</td>
+                                <td></td>
+                                <td></td>
+                                <td class="text-end fw-bold text-warning">${grandTotal.toLocaleString('vi-VN')} đ</td>
+                                <td colspan="${isCompleted ? 3 : 2}"></td>
+                            </tr>
+                        `;
                     })
                     .catch(err => {
                         tbody.innerHTML = '<tr><td colspan="10" class="text-danger fw-bold">Lỗi kết nối máy chủ! Không thể tải dữ liệu.</td></tr>';

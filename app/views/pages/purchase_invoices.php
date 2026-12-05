@@ -94,14 +94,14 @@ $to_date = $to_date ?? '';
             <div class="modal-body" id="inv_modal_body">
                 <div class="text-center py-4 text-white-50"><i class="fas fa-spinner fa-spin fa-2x"></i><br>Đang tải...</div>
             </div>
-            <div class="modal-footer justify-content-between flex-wrap gap-2">
+            <div class="modal-footer justify-content-end flex-wrap gap-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <a id="inv_modal_file_chip" href="#" target="_blank" class="btn btn-sm btn-outline-info fw-bold text-decoration-none" style="background: rgba(255,255,255,0.08);">
                         <i class="fas fa-paperclip me-1"></i><span id="inv_modal_file_name">Tệp hóa đơn</span>
                     </a>
-                    <a id="inv_modal_export_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
+                    <!-- <a id="inv_modal_export_btn" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold" style="background: transparent;">
                         <i class="fas fa-eye me-1"></i>Xem hóa đơn NCC
-                    </a>
+                    </a> -->
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">Đóng</button>
             </div>
@@ -166,17 +166,24 @@ window.openInvoiceModal = async function(inv) {
 
         bodyEl.innerHTML = `
             <div class="p-3 rounded mb-3 small" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);">
-                <div class="row g-2">
-                    <div class="col-md-4"><strong>Mã hóa đơn:</strong> <span class="text-warning fw-bold">${esc(code)}</span></div>
-                    <div class="col-md-4"><strong>Phiếu nhập:</strong> ${esc(inv.ticket_code || '-')}</div>
-                    <div class="col-md-4"><strong>Đơn mua hàng:</strong> ${esc(inv.order_code || '-')}</div>
-                    <div class="col-md-4"><strong>Người giao (NCC):</strong> ${esc(inv.supplier_name || '-')}</div>
-                    <div class="col-md-4"><strong>Người nhận hàng:</strong> ${esc(inv.staff_name || '-')}</div>
-                    <div class="col-md-4"><strong>Ngày nhận hàng:</strong> ${esc(fmtDt(inv.received_at || inv.uploaded_at))}</div>
-                    <div class="col-md-8"><strong>Đơn vị nhận:</strong> Cửa hàng Giày (12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM)</div>
-                    <div class="col-md-4"><strong>Người tải lên:</strong> ${esc(inv.uploaded_by_name || '-')}</div>
-                    <div class="col-md-8"><strong>Địa chỉ NCC:</strong> ${esc(inv.supplier_address || '-')}</div>
-                    <div class="col-md-4"><strong>Ghi chú:</strong> ${esc(inv.note || '-')}</div>
+                <div class="row g-3">
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Mã hóa đơn:</strong> <span class="text-warning fw-bold">${esc(code)}</span></div>
+                        <div><strong>Mã đơn mua:</strong> ${esc(inv.order_code || '-')}</div>
+                        <div><strong>Mã phiếu nhập:</strong> ${esc(inv.ticket_code || '-')}</div>
+                        <div><strong>Ngày nhận:</strong> ${esc(fmtDt(inv.received_at || inv.uploaded_at))}</div>
+                    </div>
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Người mua:</strong> ${esc(inv.buyer_unit || 'Cửa hàng Giày')}</div>
+                        <div><strong>Địa chỉ:</strong> ${esc(inv.buyer_address || '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM')}</div>
+                        <div><strong>Người nhận:</strong> ${esc(inv.staff_name || '-')}</div>
+                        <div><strong>Người lập:</strong> ${esc(inv.uploaded_by_name || '-')}</div>
+                    </div>
+                    <div class="col-md-4 d-flex flex-column gap-1">
+                        <div><strong>Người giao:</strong> ${esc(inv.supplier_name || '-')}</div>
+                        <div><strong>Địa chỉ:</strong> ${esc(inv.supplier_address || '-')}</div>
+                        <div><strong>Ghi chú:</strong> ${esc(inv.note || '-')}</div>
+                    </div>
                 </div>
             </div>
             <div class="table-responsive">

@@ -46,34 +46,76 @@ class ImportWorkflowModel
     public function getSuppliers(string $search = ''): array
     {
         if ($search !== '') {
-            $sql = "SELECT supplier_id, supplier_name, address, created_at
-                    FROM suppliers
-                    WHERE is_deleted = false
-                      AND (supplier_name ILIKE $1 OR COALESCE(address, '') ILIKE $1 OR CAST(supplier_id AS TEXT) = $2)
-                    ORDER BY supplier_id DESC";
+            $sql = "SELECT s.supplier_id, s.supplier_name, s.address, s.phone, s.status, s.created_at,
+                           COALESCE(STRING_AGG(c.category_name, ', ' ORDER BY c.category_name), '') AS brands_list
+                    FROM suppliers s
+                    LEFT JOIN categories c ON c.supplier_id = s.supplier_id AND c.is_deleted = false
+                    WHERE s.is_deleted = false
+                      AND (s.supplier_name ILIKE $1 OR COALESCE(s.address, '') ILIKE $1 OR COALESCE(s.phone, '') ILIKE $1 OR CAST(s.supplier_id AS TEXT) = $2)
+                    GROUP BY s.supplier_id, s.supplier_name, s.address, s.phone, s.status, s.created_at
+                    ORDER BY s.supplier_id ASC";
             $res = pg_query_params($this->conn, $sql, ['%' . $search . '%', $search]);
         } else {
-            $sql = "SELECT supplier_id, supplier_name, address, created_at
-                    FROM suppliers
-                    WHERE is_deleted = false
-                    ORDER BY supplier_id DESC";
+            $sql = "SELECT s.supplier_id, s.supplier_name, s.address, s.phone, s.status, s.created_at,
+                           COALESCE(STRING_AGG(c.category_name, ', ' ORDER BY c.category_name), '') AS brands_list
+                    FROM suppliers s
+                    LEFT JOIN categories c ON c.supplier_id = s.supplier_id AND c.is_deleted = false
+                    WHERE s.is_deleted = false
+                    GROUP BY s.supplier_id, s.supplier_name, s.address, s.phone, s.status, s.created_at
+                    ORDER BY s.supplier_id ASC";
             $res = pg_query($this->conn, $sql);
         }
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
 
-    public function addSupplier(string $name, string $address): bool
+    public function addSupplier(string $name, string $address, string $phone = ''): bool
     {
-        $sql = "INSERT INTO suppliers (supplier_name, address) VALUES ($1, $2)";
-        $res = pg_query_params($this->conn, $sql, [trim($name), trim($address)]);
+        $sql = "INSERT INTO suppliers (supplier_name, address, phone) VALUES ($1, $2, $3)";
+        $res = pg_query_params($this->conn, $sql, [trim($name), trim($address), trim($phone)]);
         return (bool)$res;
     }
 
-    public function updateSupplier(int $supplierId, string $name, string $address): bool
+    public function updateSupplier(int $supplierId, string $name, string $address, string $phone = ''): bool
     {
-        $sql = "UPDATE suppliers SET supplier_name = $1, address = $2 WHERE supplier_id = $3 AND is_deleted = false";
-        $res = pg_query_params($this->conn, $sql, [trim($name), trim($address), $supplierId]);
+        $sql = "UPDATE suppliers SET supplier_name = $1, address = $2, phone = $3 WHERE supplier_id = $4 AND is_deleted = false";
+        $res = pg_query_params($this->conn, $sql, [trim($name), trim($address), trim($phone), $supplierId]);
         return $res && pg_affected_rows($res) > 0;
+    }
+
+    /**
+     * Kiểm tra nhà cung cấp đã có dữ liệu cấp dưới / chứng từ liên quan hay chưa
+     */
+    public function hasSupplierLinkedData(int $supplierId): ?string
+    {
+        $rCat = pg_query_params($this->conn, "SELECT COUNT(*) AS c FROM categories WHERE supplier_id = $1 AND is_deleted = false", [$supplierId]);
+        if ($rCat && (int)pg_fetch_result($rCat, 0, 'c') > 0) {
+            return 'đang có danh mục hãng giày liên kết';
+        }
+        $rReq = pg_query_params($this->conn, "SELECT COUNT(*) AS c FROM requests WHERE supplier_id = $1 AND is_deleted = false", [$supplierId]);
+        if ($rReq && (int)pg_fetch_result($rReq, 0, 'c') > 0) {
+            return 'đã phát sinh phiếu đề nghị nhập';
+        }
+        $rPo = pg_query_params($this->conn, "SELECT COUNT(*) AS c FROM purchase_orders WHERE supplier_id = $1", [$supplierId]);
+        if ($rPo && (int)pg_fetch_result($rPo, 0, 'c') > 0) {
+            return 'đã phát sinh đơn mua hàng';
+        }
+        $rTk = pg_query_params($this->conn, "SELECT COUNT(*) AS c FROM tickets WHERE supplier_id = $1 AND is_deleted = false", [$supplierId]);
+        if ($rTk && (int)pg_fetch_result($rTk, 0, 'c') > 0) {
+            return 'đã phát sinh phiếu nhập kho';
+        }
+        return null;
+    }
+
+    public function toggleSupplierStatus(int $supplierId): ?bool
+    {
+        $res = pg_query_params(
+            $this->conn,
+            "UPDATE suppliers SET status = NOT COALESCE(status, true) WHERE supplier_id = $1 AND is_deleted = false RETURNING status",
+            [$supplierId]
+        );
+        if (!$res || pg_num_rows($res) === 0) return null;
+        $val = pg_fetch_result($res, 0, 'status');
+        return ($val === 't' || $val === true);
     }
 
     public function deleteSupplier(int $supplierId): bool
@@ -135,7 +177,8 @@ class ImportWorkflowModel
         try {
             foreach ($prices as $variantId => $price) {
                 $vid = (int)$variantId;
-                $val = max(0, (float)$price);
+                $cleanStr = preg_replace('/[^\d]/', '', (string)$price);
+                $val = $cleanStr !== '' ? max(0, (float)$cleanStr) : 0;
                 if ($vid <= 0) continue;
                 $res = pg_query_params(
                     $this->conn,
@@ -238,13 +281,17 @@ class ImportWorkflowModel
                     u_stf.full_name AS staff_name,
                     u_acc.full_name AS accountant_name,
                     po.order_code,
-                    ir.request_code
+                    COALESCE(po.supplier_address, sup.address) AS supplier_address,
+                    ir.request_code,
+                    ir.buyer_unit,
+                    ir.buyer_address
                 FROM tickets t
                 LEFT JOIN users u_mgr ON t.manager_id = u_mgr.user_id
                 LEFT JOIN users u_stf ON t.staff_id = u_stf.user_id
                 LEFT JOIN users u_acc ON t.accountant_id = u_acc.user_id
                 LEFT JOIN purchase_orders po ON t.order_id = po.order_id
                 LEFT JOIN requests ir ON po.request_id = ir.request_id
+                LEFT JOIN suppliers sup ON COALESCE(t.supplier_id, po.supplier_id, ir.supplier_id) = sup.supplier_id
                 WHERE t.ticket_id = $1 AND t.is_deleted = false
                 LIMIT 1";
         $res = pg_query_params($this->conn, $sql, [$ticketId]);
@@ -282,7 +329,7 @@ class ImportWorkflowModel
     }
 
     /**
-     * OWNER phê duyệt phiếu đề nghị nhập (bảng import_requests -> 'Đã duyệt')
+     * OWNER phê duyệt phiếu đề nghị nhập (bảng requests -> 'Đã duyệt')
      */
     public function approveTicket(int $requestId, int $ownerId, ?array $docData = null, string $note = '', ?int $accountantId = null): bool
     {
@@ -291,13 +338,13 @@ class ImportWorkflowModel
                        approved_id = $1,
                        approved_at = CURRENT_TIMESTAMP,
                        note = CASE WHEN $2 <> '' THEN COALESCE(note || E'\n', '') || $2 ELSE note END
-                   WHERE request_id = $3 AND is_deleted = false AND status IN ('Chờ duyệt', 'Từ chối duyệt')";
+                   WHERE request_id = $3 AND is_deleted = false AND status IN ('Chờ duyệt', 'Đang xử lý')";
         $resUpd = pg_query_params($this->conn, $sqlUpd, [$ownerId, $note, $requestId]);
         return $resUpd && pg_affected_rows($resUpd) > 0;
     }
 
     /**
-     * OWNER không phê duyệt phiếu đề nghị nhập (bảng import_requests -> 'Từ chối duyệt')
+     * OWNER không phê duyệt phiếu đề nghị nhập (bảng requests -> 'Từ chối duyệt')
      */
     public function rejectTicket(int $requestId, int $ownerId, string $reason = ''): bool
     {
@@ -307,8 +354,21 @@ class ImportWorkflowModel
                     approved_id = $1,
                     approved_at = CURRENT_TIMESTAMP,
                     note = CASE WHEN note IS NULL OR note = '' THEN $2 ELSE note || E'\n' || $2 END
-                WHERE request_id = $3 AND is_deleted = false AND status = 'Chờ duyệt'";
+                WHERE request_id = $3 AND is_deleted = false AND status IN ('Chờ duyệt', 'Đang xử lý')";
         $res = pg_query_params($this->conn, $sql, [$ownerId, $noteAppend, $requestId]);
+        return $res && pg_affected_rows($res) > 0;
+    }
+
+    /**
+     * Khi OWNER mở xem phiếu đề nghị đang 'Chờ duyệt' -> chuyển sang 'Đang xử lý' để khóa sửa/xóa
+     */
+    public function markRequestInReview(int $requestId): bool
+    {
+        $res = pg_query_params(
+            $this->conn,
+            "UPDATE requests SET status = 'Đang xử lý' WHERE request_id = $1 AND is_deleted = false AND status = 'Chờ duyệt'",
+            [$requestId]
+        );
         return $res && pg_affected_rows($res) > 0;
     }
 
@@ -719,9 +779,37 @@ class ImportWorkflowModel
         string $supplierName,
         ?int $approvedId,
         string $note,
-        array $details
-    ): bool {
+        array $details,
+        string $buyerUnit = 'Cửa hàng Giày',
+        string $buyerAddress = '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM'
+    ) {
         if (empty($details)) return false;
+        // Cộng dồn số lượng nếu cùng variant_id xuất hiện nhiều dòng
+        $mergedDetails = [];
+        foreach ($details as $it) {
+            $vid = (int)($it['variant_id'] ?? 0);
+            $qty = (int)($it['quantity'] ?? 0);
+            if ($vid <= 0 || $qty <= 0) continue;
+            $mergedDetails[$vid] = ($mergedDetails[$vid] ?? 0) + $qty;
+        }
+        if (empty($mergedDetails)) return false;
+
+        // RÀNG BUỘC: Tất cả sản phẩm/biến thể trong phiếu đề nghị phải đã được gán giá nhập (> 0)
+        foreach ($mergedDetails as $vid => $qty) {
+            $rCheckP = pg_query_params(
+                $this->conn,
+                "SELECT COALESCE(pv.import_price, 0) AS p, pv.sku, p.product_name
+                 FROM product_variants pv
+                 JOIN products p ON pv.product_id = p.product_id
+                 WHERE pv.variant_id = $1 LIMIT 1",
+                [$vid]
+            );
+            $pRow = $rCheckP ? pg_fetch_assoc($rCheckP) : null;
+            if (!$pRow || (float)$pRow['p'] <= 0) {
+                $lbl = $pRow ? ($pRow['product_name'] . ' (' . ($pRow['sku'] ?: ('#' . $vid)) . ')') : ('#' . $vid);
+                return "Sản phẩm {$lbl} chưa được gán giá nhập! Vui lòng vào Quản lý giá sản phẩm để thiết lập giá trước khi tạo phiếu đề nghị.";
+            }
+        }
         pg_query($this->conn, 'BEGIN');
         try {
             if (!empty($supplierId) && trim($supplierName) === '') {
@@ -732,8 +820,8 @@ class ImportWorkflowModel
             }
             $resIns = pg_query_params(
                 $this->conn,
-                "INSERT INTO requests (request_code, request_type, supplier_id, supplier_name, manager_id, approved_id, status, note)
-                 VALUES ($1, 'IMPORT', $2, $3, $4, $5, 'Chờ duyệt', $6)
+                "INSERT INTO requests (request_code, request_type, supplier_id, supplier_name, manager_id, approved_id, status, note, buyer_unit, buyer_address)
+                 VALUES ($1, 'IMPORT', $2, $3, $4, $5, 'Chờ duyệt', $6, $7, $8)
                  RETURNING request_id",
                 [
                     $requestCode,
@@ -742,15 +830,14 @@ class ImportWorkflowModel
                     $managerId,
                     !empty($approvedId) ? (int)$approvedId : null,
                     $note,
+                    trim($buyerUnit) !== '' ? trim($buyerUnit) : 'Cửa hàng Giày',
+                    trim($buyerAddress) !== '' ? trim($buyerAddress) : '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM',
                 ]
             );
             if (!$resIns) throw new Exception('Không thể tạo phiếu đề nghị.');
             $requestId = (int)pg_fetch_result($resIns, 0, 'request_id');
 
-            foreach ($details as $it) {
-                $vid = (int)($it['variant_id'] ?? 0);
-                $qty = (int)($it['quantity'] ?? 0);
-                if ($vid <= 0 || $qty <= 0) continue;
+            foreach ($mergedDetails as $vid => $qty) {
                 $rPrice = pg_query_params($this->conn, "SELECT COALESCE(import_price, 0) AS p FROM product_variants WHERE variant_id = $1", [$vid]);
                 $unitPrice = $rPrice ? (float)pg_fetch_result($rPrice, 0, 'p') : 0;
                 $resD = pg_query_params(
@@ -766,6 +853,75 @@ class ImportWorkflowModel
             pg_query($this->conn, 'ROLLBACK');
             error_log('createImportRequest error: ' . $e->getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Cập nhật Phiếu đề nghị nhập (chỉ khi đang 'Chờ duyệt') — cho phép sửa người duyệt, ghi chú và sản phẩm bên trong
+     */
+    public function updateImportRequest(int $requestId, ?int $approvedId, string $note, array $details, ?string $buyerUnit = null, ?string $buyerAddress = null): array
+    {
+        $rStatus = pg_query_params($this->conn, "SELECT status FROM requests WHERE request_id = $1 AND is_deleted = false LIMIT 1", [$requestId]);
+        $curStatus = $rStatus && pg_num_rows($rStatus) > 0 ? pg_fetch_result($rStatus, 0, 'status') : null;
+        if ($curStatus !== 'Chờ duyệt') {
+            return ['status' => 'error', 'message' => 'Chỉ được phép chỉnh sửa phiếu đề nghị khi đang ở trạng thái Chờ duyệt!'];
+        }
+
+        $mergedDetails = [];
+        foreach ($details as $it) {
+            $vid = (int)($it['variant_id'] ?? 0);
+            $qty = (int)($it['quantity'] ?? 0);
+            if ($vid <= 0 || $qty <= 0) continue;
+            $mergedDetails[$vid] = ($mergedDetails[$vid] ?? 0) + $qty;
+        }
+        if (empty($mergedDetails)) {
+            return ['status' => 'error', 'message' => 'Phiếu đề nghị phải có ít nhất 1 sản phẩm với số lượng > 0!'];
+        }
+
+        foreach ($mergedDetails as $vid => $qty) {
+            $rP = pg_query_params($this->conn, "SELECT COALESCE(import_price, 0) AS p FROM product_variants WHERE variant_id = $1", [$vid]);
+            if (!$rP || (float)pg_fetch_result($rP, 0, 'p') <= 0) {
+                return ['status' => 'error', 'message' => "Biến thể #{$vid} chưa được gán giá nhập (> 0 đ)!"];
+            }
+        }
+
+        pg_query($this->conn, 'BEGIN');
+        try {
+            $resUpd = pg_query_params(
+                $this->conn,
+                "UPDATE requests
+                 SET approved_id = $1,
+                     note = $2,
+                     buyer_unit = COALESCE($3, buyer_unit),
+                     buyer_address = COALESCE($4, buyer_address)
+                 WHERE request_id = $5 AND status = 'Chờ duyệt' AND is_deleted = false",
+                [
+                    !empty($approvedId) ? (int)$approvedId : null,
+                    $note,
+                    $buyerUnit !== null ? (trim($buyerUnit) !== '' ? trim($buyerUnit) : 'Cửa hàng Giày') : null,
+                    $buyerAddress !== null ? (trim($buyerAddress) !== '' ? trim($buyerAddress) : '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') : null,
+                    $requestId,
+                ]
+            );
+            if (!$resUpd || pg_affected_rows($resUpd) === 0) {
+                throw new Exception('Phiếu đề nghị đã chuyển trạng thái, không thể chỉnh sửa!');
+            }
+            pg_query_params($this->conn, "DELETE FROM request_details WHERE request_id = $1", [$requestId]);
+            foreach ($mergedDetails as $vid => $qty) {
+                $rPrice = pg_query_params($this->conn, "SELECT COALESCE(import_price, 0) AS p FROM product_variants WHERE variant_id = $1", [$vid]);
+                $unitPrice = $rPrice ? (float)pg_fetch_result($rPrice, 0, 'p') : 0;
+                $resD = pg_query_params(
+                    $this->conn,
+                    "INSERT INTO request_details (request_id, variant_id, quantity, unit_price) VALUES ($1, $2, $3, $4)",
+                    [$requestId, $vid, $qty, $unitPrice]
+                );
+                if (!$resD) throw new Exception('Lỗi cập nhật chi tiết sản phẩm.');
+            }
+            pg_query($this->conn, 'COMMIT');
+            return ['status' => 'success', 'message' => 'Đã cập nhật phiếu đề nghị thành công!'];
+        } catch (Exception $e) {
+            pg_query($this->conn, 'ROLLBACK');
+            return ['status' => 'error', 'message' => $e->getMessage()];
         }
     }
 
@@ -912,7 +1068,10 @@ class ImportWorkflowModel
                     ir.request_code,
                     ir.note AS request_note,
                     ir.approved_at,
+                    ir.buyer_unit,
+                    ir.buyer_address,
                     u_cr.full_name AS created_by_name,
+                    u_mgr.full_name AS manager_name,
                     u_ap.full_name AS approved_by_name,
                     u_st.full_name AS staff_name,
                     t.ticket_id,
@@ -921,6 +1080,7 @@ class ImportWorkflowModel
                 FROM purchase_orders po
                 LEFT JOIN requests ir ON po.request_id = ir.request_id
                 LEFT JOIN users u_cr ON po.created_by = u_cr.user_id
+                LEFT JOIN users u_mgr ON ir.manager_id = u_mgr.user_id
                 LEFT JOIN users u_ap ON ir.approved_id = u_ap.user_id
                 LEFT JOIN users u_st ON po.staff_id = u_st.user_id
                 LEFT JOIN tickets t ON t.order_id = po.order_id AND t.is_deleted = false
@@ -1195,6 +1355,7 @@ class ImportWorkflowModel
                        COALESCE(ir.request_code, t.ticket_code, '') AS request_code,
                        t.ticket_code,
                        t.status AS ticket_status,
+                       COALESCE(t.is_diff, false) AS is_diff,
                        u_cr.full_name AS created_by_name,
                        u_ap.full_name AS approved_by_name,
                        u_st.full_name AS staff_name
@@ -1266,6 +1427,18 @@ class ImportWorkflowModel
             return ['status' => 'error', 'message' => 'Phiếu nhập kho không có chi tiết sản phẩm.'];
         }
 
+        // Ràng buộc: SL thực tế Kế toán đếm phải khớp với SL Nhân viên nhập kho đã đếm
+        foreach ($items as $it) {
+            $vid = (int)$it['variant_id'];
+            $staffQty = (int)$it['actual_qty'];
+            if (array_key_exists($vid, $accActualQty) || array_key_exists((string)$vid, $accActualQty)) {
+                $accQty = (int)($accActualQty[$vid] ?? $accActualQty[(string)$vid]);
+                if ($accQty !== $staffQty) {
+                    return ['status' => 'error', 'message' => 'Số lượng có chênh lệch với Nhân viên nhập kho, vui lòng kiểm tra lại'];
+                }
+            }
+        }
+
         $recPrefix = 'BBN-' . date('ymd') . '-';
         $rNext = pg_query_params(
             $this->conn,
@@ -1323,6 +1496,13 @@ class ImportWorkflowModel
                 "UPDATE tickets SET status = 'Đã hoàn thành', accountant_id = COALESCE(accountant_id, $1) WHERE ticket_id = $2",
                 [$accountantId, $ticketId]
             );
+            if (!empty($tk['order_id'])) {
+                pg_query_params(
+                    $this->conn,
+                    "UPDATE purchase_orders SET status = 'Hoàn thành' WHERE order_id = $1",
+                    [(int)$tk['order_id']]
+                );
+            }
             pg_query($this->conn, 'COMMIT');
             return [
                 'status'      => 'success',
@@ -1353,7 +1533,11 @@ class ImportWorkflowModel
             $params[] = '%' . $search . '%';
             $pIdx++;
         }
-        if ($filterStatus !== '') {
+        if ($filterStatus === 'diff') {
+            $conditions[] = "EXISTS (SELECT 1 FROM warehouse_record_details wrd2 WHERE wrd2.record_id = wr.record_id AND wrd2.actual_qty <> wrd2.expected_qty)";
+        } elseif ($filterStatus === 'match') {
+            $conditions[] = "NOT EXISTS (SELECT 1 FROM warehouse_record_details wrd2 WHERE wrd2.record_id = wr.record_id AND wrd2.actual_qty <> wrd2.expected_qty)";
+        } elseif ($filterStatus !== '') {
             $conditions[] = "wr.status = \${$pIdx}";
             $params[] = $filterStatus;
             $pIdx++;
@@ -1383,7 +1567,8 @@ class ImportWorkflowModel
                        ir.request_code,
                        u_st.full_name AS staff_name,
                        (SELECT COALESCE(SUM(wrd.expected_qty), 0) FROM warehouse_record_details wrd WHERE wrd.record_id = wr.record_id) AS total_expected,
-                       (SELECT COALESCE(SUM(wrd.actual_qty), 0) FROM warehouse_record_details wrd WHERE wrd.record_id = wr.record_id) AS total_actual
+                       (SELECT COALESCE(SUM(wrd.actual_qty), 0) FROM warehouse_record_details wrd WHERE wrd.record_id = wr.record_id) AS total_actual,
+                       EXISTS (SELECT 1 FROM warehouse_record_details wrd3 WHERE wrd3.record_id = wr.record_id AND wrd3.actual_qty <> wrd3.expected_qty) AS has_diff
                 FROM warehouse_records wr
                 JOIN tickets t ON wr.ticket_id = t.ticket_id
                 LEFT JOIN purchase_orders po ON t.order_id = po.order_id
@@ -1404,6 +1589,8 @@ class ImportWorkflowModel
                        po.order_code,
                        po.supplier_address,
                        ir.request_code,
+                       ir.buyer_unit,
+                       ir.buyer_address,
                        u_st.full_name AS staff_name,
                        u_mgr.full_name AS manager_name,
                        u_acc.full_name AS accountant_name
@@ -1698,11 +1885,14 @@ class ImportWorkflowModel
                        t.completed_at AS received_at,
                        po.order_code,
                        po.supplier_address,
+                       ir.buyer_unit,
+                       ir.buyer_address,
                        u.full_name AS uploaded_by_name,
                        u_st.full_name AS staff_name
                 FROM documents d
                 JOIN tickets t ON d.ticket_id = t.ticket_id
                 LEFT JOIN purchase_orders po ON t.order_id = po.order_id
+                LEFT JOIN requests ir ON po.request_id = ir.request_id
                 LEFT JOIN users u ON d.uploaded_by = u.user_id
                 LEFT JOIN users u_st ON t.staff_id = u_st.user_id
                 WHERE {$whereSql}
@@ -1758,5 +1948,39 @@ class ImportWorkflowModel
                 ORDER BY rr.reconciled_at DESC, rr.reconciliation_id DESC";
         $res = !empty($params) ? pg_query_params($this->conn, $sql, $params) : pg_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
+    }
+
+    /**
+     * Kế toán mở khóa Phiếu nhập kho đang 'Chờ lập biên bản' về lại 'Đang xử lý'
+     * để nhân viên có thể chỉnh sửa lại số lượng/vị trí trước khi lập biên bản.
+     */
+    public function unlockImportTicketForStaff(int $ticketId): array
+    {
+        $resCheck = pg_query_params(
+            $this->conn,
+            "SELECT ticket_id, ticket_code, staff_id, status FROM tickets WHERE ticket_id = $1 AND ticket_type = 'IMPORT' AND is_deleted = false",
+            [$ticketId]
+        );
+        $tk = $resCheck ? pg_fetch_assoc($resCheck) : null;
+        if (!$tk) {
+            return ['status' => 'error', 'message' => 'Không tìm thấy phiếu nhập kho!'];
+        }
+        if ($tk['status'] !== 'Chờ lập biên bản') {
+            return ['status' => 'error', 'message' => 'Chỉ có thể mở khóa phiếu đang ở trạng thái Chờ lập biên bản!'];
+        }
+        $resUp = pg_query_params(
+            $this->conn,
+            "UPDATE tickets SET status = 'Đang xử lý' WHERE ticket_id = $1 AND status = 'Chờ lập biên bản' AND is_deleted = false",
+            [$ticketId]
+        );
+        if (!$resUp || pg_affected_rows($resUp) <= 0) {
+            return ['status' => 'error', 'message' => 'Không thể mở khóa phiếu nhập kho!'];
+        }
+        return [
+            'status'      => 'success',
+            'message'     => "Đã mở khóa phiếu {$tk['ticket_code']} để nhân viên chỉnh sửa lại!",
+            'staff_id'    => (int)($tk['staff_id'] ?? 0),
+            'ticket_code' => $tk['ticket_code'],
+        ];
     }
 }

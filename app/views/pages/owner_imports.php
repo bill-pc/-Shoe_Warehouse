@@ -7,17 +7,20 @@ $filter_status = $filter_status ?? '';
 $search = $search ?? '';
 $from_date = $from_date ?? date('Y-m-01');
 $to_date = $to_date ?? date('Y-m-d');
+$req_type = strtoupper($req_type ?? ($_GET['req_type'] ?? 'IMPORT'));
+$isExportApprove = ($req_type === 'EXPORT');
 
-// Phiếu đề nghị hiển thị 3 trạng thái: Chờ duyệt, Từ chối duyệt, Đã duyệt
+// Phiếu đề nghị hiển thị 4 trạng thái: Chờ duyệt, Đang xử lý, Từ chối duyệt, Đã duyệt
 $reqBadgeMap = [
     'Chờ duyệt'     => 'bg-warning text-dark',
+    'Đang xử lý'    => 'bg-info text-dark',
     'Từ chối duyệt' => 'bg-danger',
     'Đã duyệt'      => 'bg-success',
 ];
 // Chuẩn hóa trạng thái hiển thị cho Phiếu đề nghị
 $tickets = array_values(array_filter($tickets, function ($t) use ($filter_status) {
     if (!empty($t['parent_ticket_id'])) return false;
-    $dispStatus = in_array($t['status'], ['Chờ duyệt', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
+    $dispStatus = in_array($t['status'], ['Chờ duyệt', 'Đang xử lý', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
     return $filter_status === '' || $dispStatus === $filter_status;
 }));
 $badgeMap = $reqBadgeMap;
@@ -35,13 +38,16 @@ $badgeMap = $reqBadgeMap;
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
             <h4 class="fw-bold text-dark mb-0">
-                <i class="fas fa-clipboard-check me-2"></i>DUYỆT PHIẾU ĐỀ NGHỊ NHẬP
-                <span id="badge-tab-import" class="badge rounded-pill bg-danger ms-1 <?= ($pending_counts['import'] ?? 0) > 0 ? '' : 'd-none' ?>" title="Có phiếu đề nghị chờ duyệt">!</span>
+                <i class="fas fa-clipboard-check me-2"></i><?= $isExportApprove ? 'DUYỆT PHIẾU ĐỀ NGHỊ XUẤT' : 'DUYỆT PHIẾU ĐỀ NGHỊ NHẬP' ?>
+                <?php if (!$isExportApprove): ?>
+                    <span id="badge-tab-import" class="badge rounded-pill bg-danger ms-1 <?= ($pending_counts['import'] ?? 0) > 0 ? '' : 'd-none' ?>" title="Có phiếu đề nghị chờ duyệt">!</span>
+                <?php endif; ?>
             </h4>
-            <small class="text-muted">Chủ cửa hàng xem và phê duyệt các Phiếu đề nghị nhập hàng.</small>
+            <small class="text-muted"><?= $isExportApprove ? 'Chủ cửa hàng xem và phê duyệt các Phiếu đề nghị xuất hàng.' : 'Chủ cửa hàng xem và phê duyệt các Phiếu đề nghị nhập hàng.' ?></small>
         </div>
         <form method="GET" action="index.php" class="d-flex gap-2 align-items-center bg-white p-2 rounded border shadow-sm flex-wrap">
             <input type="hidden" name="page" value="owner_imports">
+            <input type="hidden" name="req_type" value="<?= htmlspecialchars($req_type) ?>">
             <input type="text" name="search" class="form-control form-control-sm" style="width: 200px;" placeholder="Mã phiếu, nhà cung cấp..." value="<?= htmlspecialchars($search) ?>">
             <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
                 <option value="">Tất cả trạng thái</option>
@@ -74,7 +80,7 @@ $badgeMap = $reqBadgeMap;
                         <?php if (empty($tickets)): ?>
                             <tr><td colspan="6" class="py-4 text-muted">Chưa có phiếu nhập nào.</td></tr>
                         <?php else: foreach ($tickets as $t):
-                            $reqDisplayStatus = in_array($t['status'], ['Chờ duyệt', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
+                            $reqDisplayStatus = in_array($t['status'], ['Chờ duyệt', 'Đang xử lý', 'Từ chối duyệt'], true) ? $t['status'] : 'Đã duyệt';
                         ?>
                             <tr>
                                 <td class="text-start ps-3 fw-bold text-primary">
@@ -193,10 +199,16 @@ window.openOwnerReviewModal = async function(ticketId) {
         const expBtn = document.getElementById('owner_rv_export_btn');
         if (expBtn) expBtn.href = `index.php?page=workflow_export_pdf&ticket_id=${tk.ticket_id}`;
         const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        const canReview = !tk.parent_ticket_id && (tk.status === 'Chờ duyệt' || tk.status === 'Từ chối duyệt');
-        const reqDispStatus = (tk.status === 'Chờ duyệt' || tk.status === 'Từ chối duyệt') ? tk.status : 'Đã duyệt';
+        const fmtDt = raw => {
+            if (!raw) return '-';
+            const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+            return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
+        };
+        const canReview = !tk.parent_ticket_id && (tk.status === 'Chờ duyệt' || tk.status === 'Đang xử lý');
+        const reqDispStatus = (tk.status === 'Chờ duyệt' || tk.status === 'Đang xử lý' || tk.status === 'Từ chối duyệt') ? tk.status : 'Đã duyệt';
         const statusBadgeMap = {
             'Chờ duyệt':     'bg-warning text-dark',
+            'Đang xử lý':    'bg-info text-dark',
             'Từ chối duyệt': 'bg-danger',
             'Đã duyệt':      'bg-success'
         };
@@ -209,7 +221,7 @@ window.openOwnerReviewModal = async function(ticketId) {
                     <div class="col-md-4"><strong>Mã phiếu đề nghị:</strong> ${esc(tk.request_code || tk.ticket_code)}</div>
                     <div class="col-md-4"><strong>Người duyệt:</strong> ${esc(tk.approved_by_name || '-')}</div>
                     <div class="col-md-4"><strong>Trạng thái:</strong> <span class="badge ${statusBadgeClass}">${esc(reqDispStatus)}</span></div>
-                    <div class="col-md-4"><strong>Ngày tạo:</strong> ${esc(tk.created_at || '-')}</div>
+                    <div class="col-md-4"><strong>Ngày tạo:</strong> ${esc(fmtDt(tk.created_at))}</div>
                     <div class="col-md-4"><strong>Người tạo:</strong> ${esc(tk.manager_name || '-')}</div>
                     <div class="col-md-4"><strong>Ghi chú:</strong> ${esc(tk.note || '-')}</div>
                 </div>
@@ -343,6 +355,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const p = new Pusher(PUSHER_CONFIG.key, { cluster: PUSHER_CONFIG.cluster || 'ap1', forceTLS: true });
         const ch = p.subscribe('warehouse-channel');
         ch.bind('workflow-updated', function(data) {
+            if (data && data.action === 'owner_reviewing') return;
             if (data && data.action === 'import_created') {
                 const b = document.getElementById('badge-tab-import');
                 if (b) b.classList.remove('d-none');

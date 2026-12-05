@@ -30,7 +30,7 @@ class TicketModel
      */
     public function getBrands()
     {
-        $sql = "SELECT category_id, category_name 
+        $sql = "SELECT category_id, category_name, supplier_id 
                 FROM categories 
                 WHERE is_deleted = false AND status = true";
 
@@ -91,7 +91,7 @@ class TicketModel
      */
     public function getSuppliers()
     {
-        $sql = "SELECT supplier_id, supplier_name, address FROM suppliers WHERE is_deleted = false ORDER BY supplier_name ASC";
+        $sql = "SELECT supplier_id, supplier_name, address FROM suppliers WHERE is_deleted = false AND COALESCE(status, true) = true ORDER BY supplier_name ASC";
         $res = pg_query($this->conn, $sql);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
@@ -332,7 +332,7 @@ class TicketModel
      */
     public function updateApproverInTicket($ticket_id, $new_approved_id)
     {
-        $sql = "UPDATE requests SET approved_id = $1 WHERE request_id = $2 AND status IN ('Chờ duyệt', 'Từ chối duyệt') AND is_deleted = false";
+        $sql = "UPDATE requests SET approved_id = $1 WHERE request_id = $2 AND status = 'Chờ duyệt' AND is_deleted = false";
         $res = pg_query_params($this->conn, $sql, [(int)$new_approved_id, (int)$ticket_id]);
         return $res && pg_affected_rows($res) > 0;
     }
@@ -376,7 +376,7 @@ class TicketModel
      * Chức năng: Thay đổi nhân viên phụ trách phiếu (Bàn giao).
      * Tác dụng: Cho phép bàn giao phiếu ở trạng thái PENDING hoặc PAUSED.
      */
-    public function updateStaffInTicket($ticket_id, $new_staff_id)
+    public function updateStaffInTicket($ticket_id, $new_staff_id, $note = null)
     {
         // 1. Lấy staff_id và status hiện tại để kiểm tra an toàn
         $sqlGet = "SELECT staff_id, status FROM tickets WHERE ticket_id = $1 AND is_deleted = false";
@@ -387,16 +387,23 @@ class TicketModel
         $old_staff_id = $row['staff_id'];
         $status = $row['status'];
 
-        // Quy trình: Chỉ cho phép bàn giao khi phiếu chưa bắt đầu (PENDING) hoặc đang tạm dừng (PAUSED)
-        if ($status !== 'Chờ xử lý' && $status !== 'Tạm ngừng') {
+        // Quy trình: Chỉ cho phép chỉnh sửa khi phiếu Chờ xử lý, Chờ nhập hàng hoặc Tạm ngừng
+        if (!in_array($status, ['Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng'], true)) {
             return false;
         }
 
-        // 2. Tiến hành cập nhật staff_id mới
-        $sql = "UPDATE tickets 
-                SET staff_id = $1 
-                WHERE ticket_id = $2 AND status IN ('Chờ xử lý', 'Tạm ngừng') AND is_deleted = false";
-        $result = pg_query_params($this->conn, $sql, [$new_staff_id, $ticket_id]);
+        // 2. Tiến hành cập nhật staff_id mới (và ghi chú nếu có)
+        if ($note !== null) {
+            $sql = "UPDATE tickets 
+                    SET staff_id = $1, note = $2 
+                    WHERE ticket_id = $3 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng') AND is_deleted = false";
+            $result = pg_query_params($this->conn, $sql, [$new_staff_id, $note, $ticket_id]);
+        } else {
+            $sql = "UPDATE tickets 
+                    SET staff_id = $1 
+                    WHERE ticket_id = $2 AND status IN ('Chờ xử lý', 'Chờ nhập hàng', 'Tạm ngừng') AND is_deleted = false";
+            $result = pg_query_params($this->conn, $sql, [$new_staff_id, $ticket_id]);
+        }
 
         // Trả về staff_id cũ CHỈ KHI thực sự có dòng trong CSDL được cập nhật thành công
         return ($result && pg_affected_rows($result) > 0) ? $old_staff_id : false;
@@ -460,6 +467,7 @@ class TicketModel
                     pv.color, 
                     pv.size, 
                     pv.sku,
+                    COALESCE(pv.import_price, 0) AS import_price,
                     p.product_id,       
                     p.product_name, 
                     p.product_image, 
@@ -582,8 +590,19 @@ class TicketModel
      */
     public function updateTicketStatus($ticket_id, $status)
     {
-        $sql = "UPDATE tickets SET status = $1 WHERE ticket_id = $2";
-        return pg_query_params($this->conn, $sql, [$status, $ticket_id]);
+        $map = [
+            'PROCESSING' => 'Đang xử lý',
+            'PAUSED'     => 'Tạm ngừng',
+            'PENDING'    => 'Chờ xử lý',
+            'COMPLETED'  => 'Đã hoàn thành',
+        ];
+        $vnStatus = $map[strtoupper(trim((string)$status))] ?? $status;
+        $sql = "UPDATE tickets
+                SET status = $1
+                WHERE ticket_id = $2
+                  AND is_deleted = false
+                  AND status NOT IN ('Chờ lập biên bản', 'Đã hoàn thành', 'Đã nhập')";
+        return pg_query_params($this->conn, $sql, [$vnStatus, $ticket_id]);
     }
 
     /**

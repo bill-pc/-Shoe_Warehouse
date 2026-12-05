@@ -76,8 +76,9 @@ class CategoryController
             if (!empty($name)) {
                 // Lấy ID người dùng đang đăng nhập từ Session
                 $userId = $_SESSION['user_id'] ?? null;
+                $supplierId = !empty($_POST['supplier_id']) ? (int)$_POST['supplier_id'] : null;
 
-                if ($this->categoryModel->create($name, $logo_name, $userId)) {
+                if ($this->categoryModel->create($name, $logo_name, $userId, $supplierId)) {
                     $_SESSION['success'] = "Đã thêm hãng $name thành công!";
                 } else {
                     $_SESSION['error'] = "Lỗi Database rồi bồ ơi!";
@@ -124,13 +125,9 @@ class CategoryController
             $newStatus = ($current == 't' || $current == 1) ? 'f' : 't';
 
             if ($this->categoryModel->updateStatus($id, $newStatus)) {
-                // Cập nhật luôn toàn bộ sản phẩm theo trạng thái mới của danh mục
-                $productModel = new ProductModel();
-                $productModel->updateStatusByCategory($id, $newStatus);
-
                 $_SESSION['success'] = ($newStatus === 'f')
-                    ? "Đã tạm ngưng hãng và toàn bộ sản phẩm liên quan!"
-                    : "Hãng đã hoạt động lại, toàn bộ sản phẩm đã được bật theo!";
+                    ? "Đã tạm ngưng danh mục (giữ nguyên dữ liệu sản phẩm và lịch sử giao dịch)!"
+                    : "Danh mục đã được kích hoạt hoạt động trở lại!";
             }
             header("Location: index.php?page=categories");
             exit;
