@@ -5,8 +5,7 @@ title Shoe Warehouse - ngrok Tunnel (Port 5000)
 echo ============================================================
 echo   SHOE WAREHOUSE - NGROK TUNNEL FOR FLASK AI (PORT 5000)
 echo ============================================================
-echo Sau khi ngrok chay, copy URL https://xxxx.ngrok-free.app
-echo va cap nhat vao bien moi truong AI_API_URL tren Render Dashboard.
+echo Static Domain: https://countless-henna-obtain.ngrok-free.dev
 echo.
 
 where ngrok >nul 2>&1
@@ -17,5 +16,5 @@ if errorlevel 1 (
     exit /b 1
 )
 
-ngrok http 5000
+ngrok http --url=countless-henna-obtain.ngrok-free.dev 5000
 pause

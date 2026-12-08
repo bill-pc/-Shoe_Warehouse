@@ -1,0 +1,96 @@
+A	"# PROMPT M\341\273\236 R\341\273\230NG H\341\273\206 TH\341\273\220NG QU\341\272\242N L\303\235 K.txt"
+M	app/controllers/CategoryController.php
+M	app/controllers/ExportController.php
+M	app/controllers/ImportController.php
+A	app/controllers/ImportWorkflowController.php
+M	app/controllers/ProductController.php
+M	app/controllers/ReportController.php
+M	app/controllers/TicketController.php
+M	app/models/CategoryModel.php
+M	app/models/ExportModel.php
+M	app/models/ImportModel.php
+A	app/models/ImportWorkflowModel.php
+M	app/models/ReportModel.php
+M	app/models/TicketModel.php
+M	app/views/layouts/sidebar.php
+M	app/views/layouts/topbar.php
+A	app/views/pages/accountant_payments.php
+A	app/views/pages/accountant_reconcile.php
+A	app/views/pages/accountant_requests.php
+M	app/views/pages/categories.php
+M	app/views/pages/create_tickets.php
+M	app/views/pages/employees.php
+M	app/views/pages/history_ticket_staff.php
+A	app/views/pages/owner_imports.php
+A	app/views/pages/owner_prices.php
+A	app/views/pages/owner_reconciliations.php
+A	app/views/pages/owner_suppliers.php
+A	app/views/pages/partials/workflow_detail_modal.php
+M	app/views/pages/products.php
+A	app/views/pages/purchase_invoices.php
+A	app/views/pages/purchase_orders.php
+M	app/views/pages/report.php
+A	app/views/pages/warehouse_records.php
+M	config/stockconfig.php
+A	csdl/migration_cleanup_schema.sql
+A	csdl/migration_import_requests.sql
+A	csdl/migration_import_workflow.sql
+A	csdl/migration_restrict_constraints.sql
+A	csdl/migration_supplier_categories.sql
+A	csdl/migration_vietnamese_status.sql
+A	csdl/migration_warehouse_records.sql
+M	public/assets/css/sidebar.css
+A	public/assets/img_logo/adidas_1796468814.jpg
+A	public/assets/img_logo/nike_1796468778.jpg
+A	public/assets/img_logo/vans_1796469331.jpg
+A	public/assets/img_product/1796126898_master_6b0eb8b252e69.jpg
+A	public/assets/img_product/1796350413_master_6b1221cdb9c66.jpg
+A	public/assets/img_product/1796350677_master_6b1222d501789.jpg
+A	public/assets/img_product/1796360753_master_6b124a31ceab8.jpg
+A	public/assets/img_product/1796362571_master_6b12514b9c6c7.jpg
+A	public/assets/img_product/1796366946_master_6b126262cc9e0.jpg
+A	public/assets/img_product/1796368978_master_6b126a5256526.jpg
+A	public/assets/img_product/1796386387_master_6b12ae5373ff7.jpg
+A	public/assets/img_product/1796398762_master_6b12deaa35ba2.jpg
+A	public/assets/img_product/1796469271_master_6b13f2170b37e.jpg
+A	public/assets/img_product/1796469286_master_6b13f22698dfd.jpg
+A	public/assets/img_product/1796469301_master_6b13f2353b054.jpg
+M	public/assets/js/export.js
+M	public/assets/js/import.js
+M	public/assets/js/report.js
+M	public/assets/js/staff_history.js
+M	public/assets/js/ticket-create.js
+D	public/img_test/3a40cf4ac1ba1571562af7a761242f21813af1d5-1200x735.jpg
+D	public/img_test/Air-Jordan-1-Retro-Low-OG-SP-Fragment-x-Travis-Scott-Sail-Military-Blue-Product-v2.jpg
+D	public/img_test/Giay-Air-Jordan-1-Low-x-Travis-Scott-Black-Phantom-Den-Full-4.jpg
+D	public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US.jpg
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1113-1cab9239f8cd9c13.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1316-7584e55a5a618f23.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1639-d8c05e5a8940609f.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1822.9265fad3b72ad14d.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1904-118f8078a94e0757.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/19f8cde4-ecc2ea24c476a5bc.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/1e5ba270-89983e221ecac3a9.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/2174-1f3ec56eb9e9bf59.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/2279-138c0dc5f33c98fc.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/2489.c9494fd844a9a76a.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/266-b65854e62af2eabd.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/2678.09ba46d3416a5ea0.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/2747-62dfb1bdce0a7b6f.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/32ea4e79a7c5c7b0fbdf.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/3447.fa524fbdbeca0284.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/3619.60acd1eb22f1d0f3.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/3746-d91d1d7c31688eea.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/4041-4a6d0f437a179791.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/4389.05ec13d826c98412.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/4436-a088ca02b16ca9d3.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/459.1eaf6c0f51b2f83b.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/4858-4b1904a41924a93a.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/4901-d61846e45cd54d29.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/5076-689738925fdce0ee.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/5189-d1902528ba53340c.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/5518-d698adfe4e31a0bb.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/5776-8d562df7ee017c14.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/5836.1007fef6efd3f681.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment x Travis Scott Sail Military Blue Men's - DM7866-104 - US_files/598-34940903cecaed03.js.t\341\272\243i xu\341\273\221ng"
+D	"public/img_test/Jordan 1 Retro Low OG SP Fragment 

@@ -1,0 +1,592 @@
+# PROMPT: HOÀN THIỆN PUSHER REALTIME, QR CODE, NGROK VÀ TÍCH HỢP AI CHẠY TRÊN LAPTOP CHO SHOE WAREHOUSE
+
+Bạn là Senior Full-stack Developer, DevOps Engineer và AI Engineer, có kinh nghiệm PHP MVC, PostgreSQL, Pusher, Flask, Docker, Render, ngrok, CLIP và xử lý ảnh.
+
+Tôi đang phát triển dự án:
+
+**Shoe Warehouse Management System with Image-Based Product Recognition for Inbound Processing and Storage Location Optimization.**
+
+Repository: https://github.com/bill-pc/-Shoe_Warehouse
+
+Website production: https://shoe-warehouse.onrender.com
+
+Nhánh production: `deploy-render`.
+
+## I. KIẾN TRÚC VÀ CÔNG NGHỆ HIỆN TẠI
+
+### 1. Website
+
+- PHP 8.0.
+- Kiến trúc PHP MVC.
+- Frontend: HTML, CSS, JavaScript, Bootstrap.
+- Database: PostgreSQL trên Render.
+- Web hosting: Render.
+- Docker + Apache.
+
+### 2. AI Service
+
+- Python Flask.
+- CLIP ViT-B/16.
+- Embedding dimension: 512.
+- pgvector.
+- rembg để xử lý/tách nền ảnh.
+- Flask API hiện có tại `ai_services/api_vector.py`.
+
+### 3. Database
+
+PostgreSQL đã triển khai trên Render.
+
+Bảng sản phẩm có trường `image_embedding` sử dụng kiểu vector 512 chiều.
+
+Không được thay đổi số chiều embedding hoặc tự ý thay thế mô hình CLIP hiện tại.
+
+### 4. Các thành phần cần hoàn thiện
+
+- Pusher để đồng bộ realtime giữa nhiều tài khoản.
+- QR Code để truy cập các chức năng của hệ thống.
+- ngrok để tạo đường hầm kết nối từ Internet đến laptop.
+- Flask AI chạy trực tiếp trên laptop để xử lý hình ảnh.
+- Website Render nhận kết quả AI trả về từ laptop.
+
+---
+
+# II. NHIỆM VỤ 1: KHẮC PHỤC PUSHER REALTIME
+
+Hiện tại Pusher đã được tích hợp nhưng dữ liệu/thông báo vẫn chưa đồng bộ đúng giữa các tài khoản.
+
+Hãy kiểm tra toàn bộ source code liên quan đến Pusher.
+
+### 1. Kiểm tra cấu hình
+
+Tìm các file liên quan đến:
+
+- Pusher PHP SDK.
+- Pusher JavaScript SDK.
+- Khởi tạo Pusher client.
+- Cấu hình App ID.
+- Key.
+- Secret.
+- Cluster.
+- Channel.
+- Event.
+- Authentication endpoint.
+- Biến môi trường trên Render.
+
+Không được hardcode Secret hoặc API credentials trong source code.
+
+Đưa các thông tin nhạy cảm vào Environment Variables trên Render.
+
+### 2. Kiểm tra luồng hoạt động
+
+Kiểm tra quy trình:
+
+1. Tài khoản A thực hiện một thao tác nghiệp vụ.
+2. PHP xử lý và cập nhật PostgreSQL.
+3. Sau khi cập nhật thành công, PHP phát sự kiện lên Pusher.
+4. Tài khoản B đang đăng nhập nhận được sự kiện.
+5. Giao diện tài khoản B cập nhật dữ liệu hoặc hiển thị thông báo mà không cần tải lại trang.
+
+Kiểm tra các chức năng:
+
+- Tạo phiếu nhập.
+- Duyệt phiếu nhập.
+- Từ chối phiếu.
+- Chuyển trạng thái phiếu.
+- Phân công nhân viên.
+- Nhân viên xác nhận nhận hàng.
+- Cập nhật số lượng thực nhận.
+- Tạo biên bản.
+- Thanh toán.
+- Đối soát chứng từ.
+- Những nghiệp vụ hiện có đang sử dụng Pusher.
+
+### 3. Kiểm tra channel và event
+
+Phân biệt rõ:
+
+- Public Channel.
+- Private Channel.
+- Presence Channel nếu thực sự cần.
+
+Đảm bảo tài khoản chỉ nhận những sự kiện mà họ có quyền xem.
+
+Không được để lộ dữ liệu nhạy cảm hoặc thông tin của tài khoản khác.
+
+Kiểm tra:
+
+- Tên channel giữa PHP và JavaScript có khớp không.
+- Tên event có khớp không.
+- Payload có đúng cấu trúc không.
+- Authentication endpoint có hoạt động trên Render không.
+- Session và CSRF có được xử lý phù hợp không.
+- Có bị đăng ký sự kiện nhiều lần khi chuyển trang không.
+- Có lỗi kết nối do sai cluster hoặc sai credentials không.
+
+### 4. Kiểm thử
+
+Mở website bằng hai tài khoản khác nhau trên hai trình duyệt.
+
+Ví dụ:
+
+- Trình duyệt A: OWNER.
+- Trình duyệt B: STAFF.
+
+Khi OWNER duyệt phiếu, STAFF phải nhận được thông báo phù hợp nếu nghiệp vụ và quyền của STAFF cho phép.
+
+Không chỉ hiển thị thông báo giả lập. Phải đảm bảo dữ liệu PostgreSQL đã được cập nhật thành công trước khi phát sự kiện.
+
+---
+
+# III. NHIỆM VỤ 2: KHẮC PHỤC QR CODE VÀ CẤU HÌNH NGROK
+
+Hiện tại mã QR được tạo nhưng khi quét bằng điện thoại không truy cập được.
+
+Hãy truy vết toàn bộ chức năng QR Code trong source code.
+
+### 1. Kiểm tra cách tạo QR
+
+Tìm:
+
+- Controller tạo QR.
+- Model liên quan.
+- View hiển thị QR.
+- JavaScript tạo QR.
+- Thư viện QR Code đang sử dụng.
+- Dữ liệu URL được mã hóa trong QR.
+- Các cấu hình URL hệ thống.
+
+Xác định chính xác URL đang được mã hóa vào QR.
+
+Kiểm tra xem URL có đang sử dụng:
+
+- `localhost`.
+- `127.0.0.1`.
+- Địa chỉ IP nội bộ.
+- URL ngrok cũ.
+- URL XAMPP.
+- URL không còn hoạt động.
+
+### 2. Phân biệt hai mục đích sử dụng URL
+
+Đây là yêu cầu rất quan trọng.
+
+**A. QR Code để truy cập website**
+
+Website production đang chạy tại:
+
+`https://shoe-warehouse.onrender.com`
+
+Nếu QR dùng để nhân viên quét và truy cập hệ thống thì phải sử dụng domain production của Render.
+
+Không được mã hóa `localhost` hoặc URL XAMPP vào QR.
+
+Giữ nguyên các tham số nghiệp vụ hiện có trong URL QR, ví dụ mã phiếu, mã sản phẩm hoặc mã tác vụ.
+
+Không làm mất cơ chế xác thực và kiểm tra quyền truy cập.
+
+**B. ngrok để kết nối Flask AI trên laptop**
+
+ngrok có mục đích khác: tạo HTTPS tunnel để PHP trên Render gọi Flask API đang chạy trên laptop.
+
+Không nhầm URL ngrok của Flask với URL website production.
+
+Không sử dụng URL ngrok AI làm địa chỉ website trong QR Code.
+
+### 3. Kiểm tra khả năng truy cập từ điện thoại
+
+Khi quét QR:
+
+1. Điện thoại mở được website Render.
+2. Nếu chưa đăng nhập thì chuyển đến trang đăng nhập.
+3. Sau khi đăng nhập, hệ thống xử lý đúng nội dung QR.
+4. Kiểm tra quyền của tài khoản trước khi thực hiện nghiệp vụ.
+5. Không để người không có quyền truy cập dữ liệu phiếu.
+
+Nếu QR đang sử dụng URL cũ, hãy sửa cách tạo URL bằng một cấu hình BASE_URL tập trung.
+
+Ưu tiên lấy URL từ biến môi trường hoặc cấu hình production phù hợp.
+
+Không hardcode URL ở nhiều controller và view khác nhau.
+
+---
+
+# IV. NHIỆM VỤ 3: CẤU HÌNH NGROK ĐỂ KẾT NỐI RENDER VỚI LAPTOP
+
+Mục tiêu là cho phép website trên Render gọi được Flask AI đang chạy trực tiếp trên laptop.
+
+Kiến trúc:
+
+```text
+                    INTERNET
+                        |
+                        v
+             PHP WEBSITE - RENDER
+       https://shoe-warehouse.onrender.com
+                        |
+                        | HTTPS Request
+                        v
+                  NGROK TUNNEL
+                        |
+                        v
+                LAPTOP CÁ NHÂN
+                  Flask API
+                  Port 5000
+                        |
+                        v
+                  AI PROCESSING
+```
+
+### 1. Kiểm tra Flask API hiện tại
+
+Đọc toàn bộ:
+
+- `ai_services/api_vector.py`
+- Các module xử lý ảnh.
+- Module rembg.
+- Module CLIP.
+- Module truy vấn PostgreSQL.
+- Các API endpoint hiện có.
+
+Không tạo API mới trùng lặp nếu API hiện tại đã đáp ứng được nghiệp vụ.
+
+### 2. Cấu hình Flask
+
+Kiểm tra Flask có thể chạy trên laptop và nhận request từ ngrok không.
+
+Nếu cần, cấu hình Flask bind vào:
+
+`0.0.0.0`
+
+Sử dụng port phù hợp, ưu tiên port hiện tại của dự án hoặc `5000` nếu chưa có cấu hình khác.
+
+Không để Flask chỉ lắng nghe `127.0.0.1` khi cần nhận request qua tunnel.
+
+### 3. Cấu hình ngrok
+
+Hướng dẫn chạy:
+
+```bash
+python ai_services/api_vector.py
+```
+
+Và:
+
+```bash
+ngrok http 5000
+```
+
+Lưu ý: Đây là ví dụ, phải kiểm tra port thực tế mà Flask đang sử dụng trước khi áp dụng.
+
+Sau khi chạy ngrok, lấy HTTPS forwarding URL.
+
+Ví dụ:
+
+`https://example.ngrok-free.app`
+
+Đưa URL này vào biến môi trường trên Render:
+
+`AI_API_URL`
+
+Không hardcode URL ngrok trong source code.
+
+Nếu ngrok thay đổi URL sau mỗi lần khởi động, phải có hướng dẫn cập nhật biến môi trường trên Render.
+
+Không tự động giả định URL ví dụ là URL thật.
+
+### 4. Bảo mật
+
+- Tạo API key riêng cho Flask AI.
+- PHP gửi API key trong request header.
+- Flask xác thực API key trước khi xử lý ảnh.
+- Không đưa API key vào JavaScript frontend.
+- Không cho phép người ngoài tùy ý gọi API xử lý ảnh.
+- Giới hạn dung lượng và loại file.
+- Có timeout phù hợp.
+- Không trả về đường dẫn nội bộ của laptop.
+- Không log dữ liệu bí mật.
+
+---
+
+# V. NHIỆM VỤ 4: TÍCH HỢP MODEL AI CHẠY TRÊN LAPTOP VÀ TRẢ KẾT QUẢ VỀ WEBSITE
+
+Đây là nhiệm vụ quan trọng nhất.
+
+Tôi muốn model AI chạy trên laptop cá nhân, không chạy model trên Render.
+
+Render chỉ xử lý giao diện, nghiệp vụ và gửi ảnh đến AI Service.
+
+### 1. Luồng xử lý mong muốn
+
+```text
+NGƯỜI DÙNG
+    |
+    v
+WEBSITE PHP TRÊN RENDER
+    |
+    | 1. Upload ảnh
+    v
+PHP CONTROLLER
+    |
+    | 2. Gửi ảnh multipart/form-data
+    v
+NGROK HTTPS
+    |
+    v
+FLASK API TRÊN LAPTOP
+    |
+    | 3. Kiểm tra ảnh
+    v
+REMBG
+    |
+    | 4. Tách nền
+    v
+CLIP ViT-B/16
+    |
+    | 5. Trích xuất embedding 512 chiều
+    v
+POSTGRESQL RENDER + PGVECTOR
+    |
+    | 6. So sánh độ tương đồng
+    v
+FLASK API
+    |
+    | 7. Trả JSON
+    v
+NGROK HTTPS
+    |
+    v
+PHP CONTROLLER TRÊN RENDER
+    |
+    | 8. Xử lý kết quả
+    v
+GIAO DIỆN WEBSITE
+```
+
+### 2. Xử lý ảnh trên laptop
+
+Yêu cầu giữ nguyên mô hình hiện tại:
+
+- rembg để xử lý/tách nền.
+- CLIP ViT-B/16.
+- Embedding 512 chiều.
+- PostgreSQL và pgvector để tìm kiếm tương đồng.
+
+Không chuyển sang CLIP ViT-B/32.
+
+Không thay đổi mô hình hoặc thuật toán nhận diện nếu không có lý do kỹ thuật rõ ràng.
+
+### 3. Kiểm tra kết nối PostgreSQL
+
+Flask trên laptop cần truy cập PostgreSQL đang chạy trên Render.
+
+Kiểm tra:
+
+- DATABASE_URL.
+- Host.
+- Port.
+- Database.
+- Username.
+- Password.
+- SSL.
+- Extension vector.
+- Dimension embedding.
+
+Không đưa thông tin kết nối database lên GitHub.
+
+Không tạo database mới.
+
+Không xóa hoặc ghi đè embedding đang tồn tại.
+
+### 4. Quy trình nhận diện sản phẩm
+
+Khi người dùng upload ảnh:
+
+1. PHP nhận file.
+2. PHP kiểm tra định dạng và dung lượng.
+3. PHP gửi ảnh đến Flask qua HTTPS ngrok.
+4. Flask nhận ảnh.
+5. Flask thực hiện xử lý ảnh bằng rembg.
+6. CLIP ViT-B/16 tạo embedding 512 chiều.
+7. Flask truy vấn pgvector trên PostgreSQL Render.
+8. Tìm các sản phẩm có độ tương đồng cao.
+9. Trả kết quả về PHP.
+10. PHP hiển thị sản phẩm gợi ý cho người dùng.
+
+Giữ nguyên ngưỡng nhận diện hiện tại của hệ thống.
+
+Nếu source code đang sử dụng các ngưỡng:
+- Từ 95%: Khớp hoàn toàn.
+- Từ 80% đến dưới 95%: Nhóm gợi ý.
+- Dưới 80%: Không đạt ngưỡng.
+
+Thì phải giữ nguyên logic đó, trừ khi kiểm tra source code cho thấy cấu hình thực tế khác. Không tự ý thay đổi ngưỡng.
+
+### 5. Định dạng JSON trả về
+
+Kiểm tra API hiện tại và thống nhất response format.
+
+Ví dụ minh họa:
+
+```json
+{
+  "success": true,
+  "message": "Nhận diện thành công",
+  "data": {
+    "product_id": 10,
+    "similarity": 0.97,
+    "status": "exact_match",
+    "embedding_dimension": 512
+  }
+}
+```
+
+Đây chỉ là cấu trúc tham khảo. Phải giữ tương thích với controller và JavaScript hiện có.
+
+Không tự ý đổi tên các trường response đang được frontend sử dụng.
+
+### 6. Xử lý lỗi
+
+Phải xử lý các tình huống:
+
+- Laptop chưa bật Flask.
+- Ngrok chưa chạy.
+- URL ngrok không còn hiệu lực.
+- Flask không truy cập được PostgreSQL.
+- Model CLIP chưa tải được.
+- Thiếu thư viện Python.
+- Ảnh không hợp lệ.
+- rembg gặp lỗi.
+- CLIP xử lý thất bại.
+- Không tìm thấy sản phẩm tương đồng.
+- Request timeout.
+- API key không hợp lệ.
+
+Nếu AI Service không hoạt động:
+
+- Website vẫn phải hoạt động.
+- Hiển thị thông báo AI tạm thời không khả dụng.
+- Không làm hỏng dữ liệu phiếu nhập.
+- Không làm mất file ảnh người dùng đã upload.
+- Không tự động đánh dấu sản phẩm đã nhận diện thành công.
+
+---
+
+# VI. NHIỆM VỤ 5: TẠO QUY TRÌNH KHỞI ĐỘNG AI TRÊN LAPTOP
+
+Tôi muốn có thể bật toàn bộ AI Service nhanh chóng khi cần demo.
+
+Hãy kiểm tra môi trường Python hiện tại, các thư viện và cách tải model.
+
+Tạo file khởi động phù hợp với Windows, ví dụ:
+
+`start_ai_service.bat`
+
+File này có thể thực hiện:
+
+1. Chuyển đến đúng thư mục dự án.
+2. Kích hoạt môi trường Python nếu có.
+3. Kiểm tra dependency.
+4. Khởi chạy Flask API.
+5. Hiển thị trạng thái Flask.
+
+Đồng thời tạo file khởi động ngrok riêng hoặc hướng dẫn chạy song song.
+
+Không tự ý cài lại model nếu model đã có trong cache.
+
+Không tải lại model nặng mỗi lần khởi động.
+
+Không làm mất cấu hình môi trường Python hiện tại.
+
+Kiểm tra tài nguyên laptop để đảm bảo model có thể chạy được.
+
+---
+
+# VII. NHIỆM VỤ 6: KIỂM THỬ TOÀN BỘ HỆ THỐNG
+
+Thực hiện kiểm thử theo từng giai đoạn.
+
+### Test 1: Pusher
+
+- Mở hai tài khoản.
+- Thực hiện nghiệp vụ ở tài khoản A.
+- Kiểm tra tài khoản B nhận sự kiện.
+- Kiểm tra dữ liệu thực tế đã cập nhật.
+
+### Test 2: QR Code
+
+- Tạo QR.
+- Dùng điện thoại quét.
+- Kiểm tra URL.
+- Kiểm tra chuyển hướng đăng nhập.
+- Kiểm tra quyền truy cập.
+- Kiểm tra đúng nghiệp vụ tương ứng.
+
+### Test 3: Flask và ngrok
+
+- Chạy Flask trên laptop.
+- Chạy ngrok.
+- Gọi API qua HTTPS forwarding URL.
+- Kiểm tra xác thực API key.
+- Kiểm tra response.
+
+### Test 4: AI nhận diện
+
+- Chọn một ảnh giày.
+- Upload từ website Render.
+- Kiểm tra ảnh có đến được laptop không.
+- Kiểm tra rembg.
+- Kiểm tra CLIP ViT-B/16.
+- Kiểm tra embedding 512 chiều.
+- Kiểm tra truy vấn pgvector.
+- Kiểm tra kết quả trả về website.
+
+### Test 5: Trường hợp mất kết nối
+
+- Tắt Flask.
+- Tắt ngrok.
+- Kiểm tra website có tiếp tục hoạt động không.
+- Kiểm tra thông báo lỗi có rõ ràng không.
+
+Không được báo thành công nếu chưa chạy kiểm thử thực tế.
+
+---
+
+# VIII. NGUYÊN TẮC BẮT BUỘC
+
+1. Đọc source code hiện tại trước khi sửa.
+2. Không viết lại toàn bộ dự án.
+3. Không thay đổi kiến trúc PHP MVC.
+4. Không thay đổi nghiệp vụ nhập hàng và xuất hàng.
+5. Không thay đổi database production tùy tiện.
+6. Không xóa dữ liệu PostgreSQL.
+7. Không thay đổi CLIP ViT-B/16.
+8. Không hardcode credentials.
+9. Không đưa file `.env` lên GitHub.
+10. Không đưa ngrok URL giả vào source code.
+11. Không tự ý push lên GitHub.
+12. Không tự ý deploy Render.
+13. Không sửa những chức năng không liên quan.
+14. Tất cả thay đổi phải tương thích với môi trường production Linux trên Render và môi trường Windows trên laptop.
+
+# IX. KẾT QUẢ BÀN GIAO
+
+Sau khi hoàn thành, hãy cung cấp:
+
+1. Nguyên nhân Pusher không đồng bộ.
+2. Những file đã sửa để khắc phục Pusher.
+3. Nguyên nhân QR không truy cập được.
+4. Những file đã sửa để khắc phục QR.
+5. Danh sách biến môi trường cần khai báo trên Render.
+6. Cấu hình ngrok thực tế.
+7. Cách chạy Flask AI trên laptop.
+8. Cách kết nối Render với Flask qua ngrok.
+9. Các file mới được tạo.
+10. Kết quả kiểm thử.
+11. Các bước tôi phải thực hiện thủ công.
+12. Những lỗi hoặc giới hạn còn tồn tại.
+
+**MỤC TIÊU CUỐI CÙNG:**
+
+Website PHP tiếp tục chạy trên Render, Pusher đồng bộ realtime giữa các tài khoản, QR Code truy cập đúng website production, còn toàn bộ xử lý AI bằng rembg và CLIP ViT-B/16 chạy trực tiếp trên laptop cá nhân thông qua Flask + ngrok.
+
+Khi người dùng upload ảnh từ website Render, ảnh phải được truyền đến laptop, xử lý bằng model AI, truy vấn PostgreSQL Render và trả kết quả nhận diện về giao diện website.
