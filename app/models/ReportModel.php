@@ -854,4 +854,79 @@ class ReportModel
         $res = pg_query_params($this->conn, $sql, [$startDate, $endDate]);
         return $res ? (pg_fetch_all($res) ?: []) : [];
     }
+
+    /**
+     * THỐNG KÊ KỆ HÀNG: Số kệ, sức chứa tổng kho, sức chứa & mức sử dụng từng kệ
+     */
+    public function getShelfCapacityStats(): array
+    {
+        $sql = "SELECT shelf_id, shelf_name, total_tiers, slots_per_tier, max_capacity_per_slot, layout, status
+                FROM shelves
+                WHERE is_deleted = true
+                ORDER BY shelf_name ASC";
+        $res = pg_query($this->conn, $sql);
+        $rows = $res ? (pg_fetch_all($res) ?: []) : [];
+
+        $totalShelves = count($rows);
+        $activeShelves = 0;
+        $totalCapacity = 0;
+        $totalUsed = 0;
+        $shelves = [];
+
+        foreach ($rows as $row) {
+            $tiers = (int)($row['total_tiers'] ?? 0);
+            $slots = (int)($row['slots_per_tier'] ?? 0);
+            $maxPerSlot = (int)($row['max_capacity_per_slot'] ?? 0);
+            $capacity = $tiers * $slots * $maxPerSlot;
+            $isActive = ($row['status'] === 't' || $row['status'] === true || $row['status'] === '1' || $row['status'] === 1);
+
+            $used = 0;
+            $layout = json_decode((string)($row['layout'] ?? ''), true);
+            if (is_array($layout)) {
+                foreach ($layout as $tierSlots) {
+                    if (!is_array($tierSlots)) continue;
+                    foreach ($tierSlots as $items) {
+                        if (is_array($items)) {
+                            $used += count($items);
+                        }
+                    }
+                }
+            }
+
+            if ($isActive) {
+                $activeShelves++;
+            }
+            $totalCapacity += $capacity;
+            $totalUsed += $used;
+
+            $available = max(0, $capacity - $used);
+            $rate = $capacity > 0 ? round(($used / $capacity) * 100, 1) : 0.0;
+
+            $shelves[] = [
+                'shelf_id'              => (int)$row['shelf_id'],
+                'shelf_name'            => $row['shelf_name'],
+                'total_tiers'           => $tiers,
+                'slots_per_tier'        => $slots,
+                'max_capacity_per_slot' => $maxPerSlot,
+                'capacity'              => $capacity,
+                'used'                  => $used,
+                'available'             => $available,
+                'occupancy_rate'        => $rate,
+                'status'                => $isActive,
+            ];
+        }
+
+        $totalAvailable = max(0, $totalCapacity - $totalUsed);
+        $overallRate = $totalCapacity > 0 ? round(($totalUsed / $totalCapacity) * 100, 1) : 0.0;
+
+        return [
+            'total_shelves'   => $totalShelves,
+            'active_shelves'  => $activeShelves,
+            'total_capacity'  => $totalCapacity,
+            'total_used'      => $totalUsed,
+            'total_available' => $totalAvailable,
+            'occupancy_rate'  => $overallRate,
+            'shelves'         => $shelves,
+        ];
+    }
 }

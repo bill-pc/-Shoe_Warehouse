@@ -88,6 +88,7 @@ class ReportController
         return [
             'all_stats'       => $this->reportModel->getGeneralStats($start_date, $end_date),
             'financial_stats' => $this->reportModel->getFinancialStats($start_date, $end_date),
+            'shelf_stats'     => $this->reportModel->getShelfCapacityStats(),
             'supplier_stats'  => $this->reportModel->getSupplierImportStats($start_date, $end_date),
             'top_5_days'      => $this->reportModel->getTop5BusiestDays($start_date, $end_date),
             'product_flow'  => $this->reportModel->getTop5ProductFlow($start_date, $end_date),

@@ -4,6 +4,7 @@
 $filter = $filter ?? ['start' => date('Y-m-d'), 'end' => date('Y-m-d'), 'period' => 'day'];
 $all_stats = $all_stats ?? ['total_stock' => 0, 'period_imports' => 0, 'period_exports' => 0, 'shortage_count' => 0];
 $financial_stats = $financial_stats ?? ['total_stock_value' => 0, 'period_import_value' => 0, 'period_export_value' => 0, 'total_records' => 0, 'diff_records' => 0];
+$shelf_stats = $shelf_stats ?? ['total_shelves' => 0, 'active_shelves' => 0, 'total_capacity' => 0, 'total_used' => 0, 'total_available' => 0, 'occupancy_rate' => 0, 'shelves' => []];
 $supplier_stats = $supplier_stats ?? [];
 $staff_perf = $staff_perf ?? [];
 $variant_flow = $variant_flow ?? [];
@@ -99,6 +100,95 @@ $summary_data = $summary_data ?? [];
                     <?= (int)$financial_stats['total_records'] ?> / <span class="text-danger"><?= (int)$financial_stats['diff_records'] ?></span>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- HÀNG KPI KỆ HÀNG & SỨC CHỨA TỔNG KHO -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card-custom border-left-primary h-100 mb-0">
+                <div class="stat-label">Tổng số kệ hàng (Đang bật)</div>
+                <div class="stat-value text-dark fs-4">
+                    <?= number_format((int)$shelf_stats['total_shelves']) ?>
+                    <span class="fs-6 text-muted fw-normal">(<?= number_format((int)$shelf_stats['active_shelves']) ?> hoạt động)</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-success h-100 mb-0">
+                <div class="stat-label">Sức chứa tổng kho</div>
+                <div class="stat-value text-primary fs-4"><?= number_format((int)$shelf_stats['total_capacity']) ?> <span class="fs-6 fw-normal text-muted">đôi</span></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-warning h-100 mb-0">
+                <div class="stat-label">Đang chứa trên kệ (Lấp đầy)</div>
+                <div class="stat-value text-dark fs-4">
+                    <?= number_format((int)$shelf_stats['total_used']) ?>
+                    <span class="fs-6 text-warning fw-semibold">(<?= number_format((float)$shelf_stats['occupancy_rate'], 1) ?>%)</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-danger h-100 mb-0">
+                <div class="stat-label">Sức chứa còn trống</div>
+                <div class="stat-value text-success fs-4"><?= number_format((int)$shelf_stats['total_available']) ?> <span class="fs-6 fw-normal text-muted">đôi</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BẢNG THỐNG KÊ SỨC CHỨA TỪNG KỆ HÀNG -->
+    <div class="card-custom mb-4">
+        <h6 class="section-title">Thống Kê Sức Chứa Từng Kệ Hàng</h6>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-start">Tên kệ</th>
+                        <th>Cấu trúc (Tầng × Ô × Đôi/ô)</th>
+                        <th>Sức chứa tối đa</th>
+                        <th>Đang chứa</th>
+                        <th>Còn trống</th>
+                        <th style="min-width: 180px;">Tỷ lệ lấp đầy</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($shelf_stats['shelves'])): ?>
+                        <tr>
+                            <td colspan="7" class="text-muted py-3">Chưa có dữ liệu kệ hàng.</td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($shelf_stats['shelves'] as $sh):
+                            $rate = (float)$sh['occupancy_rate'];
+                            $barClass = $rate >= 90 ? 'bg-danger' : ($rate >= 70 ? 'bg-warning' : 'bg-success');
+                        ?>
+                            <tr>
+                                <td class="text-start fw-bold"><?= htmlspecialchars($sh['shelf_name']) ?></td>
+                                <td><?= (int)$sh['total_tiers'] ?> tầng × <?= (int)$sh['slots_per_tier'] ?> ô × <?= (int)$sh['max_capacity_per_slot'] ?> đôi</td>
+                                <td class="fw-semibold"><?= number_format((int)$sh['capacity']) ?></td>
+                                <td class="text-primary fw-semibold"><?= number_format((int)$sh['used']) ?></td>
+                                <td class="text-success fw-semibold"><?= number_format((int)$sh['available']) ?></td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height: 8px;">
+                                            <div class="progress-bar <?= $barClass ?>" role="progressbar" style="width: <?= min(100, $rate) ?>%"></div>
+                                        </div>
+                                        <span class="small fw-semibold" style="min-width: 44px;"><?= number_format($rate, 1) ?>%</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <?php if ($sh['status']): ?>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Hoạt động</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Tạm khóa</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 
