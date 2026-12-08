@@ -789,13 +789,14 @@ class ProductController
 
                 pg_query($db, "COMMIT");
                 $_SESSION['success'] = "Đã xóa biến thể và giải phóng không gian kệ thành công!";
-            } catch (Exception $e) {
+            } catch (\Throwable $e) {
                 pg_query($db, "ROLLBACK");
+                error_log('[deleteVariant] ' . $e->getMessage() . ' | PG: ' . pg_last_error($db));
                 $_SESSION['error'] = "Lỗi: " . $e->getMessage();
             }
         }
 
-        header("Location: " . $_SERVER['HTTP_REFERER']);
+        header("Location: " . ($_SERVER['HTTP_REFERER'] ?? 'index.php?page=categories'));
         exit;
     }
 

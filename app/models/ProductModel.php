@@ -371,6 +371,76 @@ class ProductModel
      */
     public function softDeleteVariant($variantId)
     {
+        // Đảm bảo trigger fn_clean_variant_from_shelves hỗ trợ cả phần tử JSON object FIFO lẫn số nguyên
+        $fixTriggerSql = <<<'SQL'
+CREATE OR REPLACE FUNCTION public.fn_clean_variant_from_shelves() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $func$
+DECLARE
+    r RECORD;
+    v_tier_key TEXT;
+    v_slot_key TEXT;
+    v_new_layout JSONB;
+    v_modified BOOLEAN;
+    v_new_array JSONB;
+    v_target_id INT;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_target_id := OLD.variant_id;
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.is_deleted = false AND NEW.is_deleted = true THEN
+            v_target_id := NEW.variant_id;
+        ELSE
+            RETURN NEW;
+        END IF;
+    END IF;
+
+    FOR r IN SELECT shelf_id, layout FROM public.shelves WHERE layout IS NOT NULL LOOP
+        v_new_layout := r.layout;
+        v_modified := FALSE;
+
+        FOR v_tier_key IN SELECT jsonb_object_keys(r.layout) LOOP
+            IF jsonb_typeof(r.layout -> v_tier_key) <> 'object' THEN
+                CONTINUE;
+            END IF;
+            FOR v_slot_key IN SELECT jsonb_object_keys(r.layout -> v_tier_key) LOOP
+                IF jsonb_typeof(r.layout -> v_tier_key -> v_slot_key) <> 'array' THEN
+                    CONTINUE;
+                END IF;
+
+                SELECT jsonb_agg(elem) INTO v_new_array
+                FROM jsonb_array_elements(r.layout -> v_tier_key -> v_slot_key) AS elem
+                WHERE (
+                    CASE
+                        WHEN jsonb_typeof(elem) = 'object' THEN COALESCE(NULLIF(elem->>'variant_id', '')::int, 0)
+                        WHEN jsonb_typeof(elem) = 'number' THEN (elem::text)::int
+                        WHEN jsonb_typeof(elem) = 'string' AND (elem #>> '{}') ~ '^\d+$' THEN (elem #>> '{}')::int
+                        ELSE 0
+                    END
+                ) != v_target_id;
+
+                IF v_new_array IS NULL THEN
+                    v_new_array := '[]'::jsonb;
+                END IF;
+
+                IF v_new_array IS DISTINCT FROM (r.layout -> v_tier_key -> v_slot_key) THEN
+                    v_new_layout := jsonb_set(v_new_layout, ARRAY[v_tier_key, v_slot_key], v_new_array);
+                    v_modified := TRUE;
+                END IF;
+            END LOOP;
+        END LOOP;
+
+        IF v_modified THEN
+            UPDATE public.shelves SET layout = v_new_layout WHERE shelf_id = r.shelf_id;
+        END IF;
+    END LOOP;
+
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$func$;
+SQL;
+        @pg_query($this->conn, $fixTriggerSql);
+
         // Xóa mềm: is_deleted = true và tắt luôn status = false
         $sql = "UPDATE product_variants 
                 SET is_deleted = true, status = false 
