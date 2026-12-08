@@ -232,4 +232,39 @@
     </div>
 </div>
 
+<!-- Alert trượt từ trên xuống hiển thị chi tiết ô kệ trên điện thoại -->
+<div id="mobileShelfAlert" class="mobile-shelf-alert d-lg-none" role="dialog" aria-hidden="true">
+    <div class="d-flex justify-content-end mb-1">
+        <button type="button" class="btn-close btn-close-white" style="font-size: 10px;" onclick="closeMobileShelfAlert()" aria-label="Đóng"></button>
+    </div>
+    <div id="mobileShelfAlertBody"></div>
+</div>
+
+<script>
+    function closeMobileShelfAlert() {
+        const box = document.getElementById('mobileShelfAlert');
+        if (box) box.classList.remove('show');
+    }
+
+    document.addEventListener('click', function (e) {
+        if (window.innerWidth > 991) return;
+        const cell = e.target.closest('.shelf-cell');
+        const box = document.getElementById('mobileShelfAlert');
+        const body = document.getElementById('mobileShelfAlertBody');
+        if (!box || !body) return;
+
+        if (cell) {
+            const pop = cell.querySelector('.popover-inventory');
+            if (pop) {
+                body.innerHTML = pop.innerHTML;
+                box.classList.add('show');
+            }
+            return;
+        }
+        if (!e.target.closest('#mobileShelfAlert')) {
+            box.classList.remove('show');
+        }
+    });
+</script>
+
 <script src="assets/js/warehouse_map.js"></script>
