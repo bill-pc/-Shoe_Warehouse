@@ -243,7 +243,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const res = await response.json();
             if (res.status === 'success') {
                 alert(res.message);
-                location.reload();
+                window.location.href = 'index.php?page=warehouse_map';
             } else {
                 alert("Lỗi: " + res.message);
             }

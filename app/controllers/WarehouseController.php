@@ -363,6 +363,31 @@ class WarehouseController
             exit;
         }
 
+        // Ràng buộc: Không cho đổi tên kệ khi trên kệ đang còn hàng (biến thể)
+        $db = getConnection();
+        $resShelf = pg_query_params($db, "SELECT layout FROM shelves WHERE shelf_id = $1", [$shelf_id]);
+        if ($resShelf && ($rowShelf = pg_fetch_assoc($resShelf))) {
+            $layout = json_decode((string)($rowShelf['layout'] ?? ''), true);
+            $itemCount = 0;
+            if (is_array($layout)) {
+                foreach ($layout as $tierSlots) {
+                    if (!is_array($tierSlots)) continue;
+                    foreach ($tierSlots as $items) {
+                        if (is_array($items)) {
+                            $itemCount += count($items);
+                        }
+                    }
+                }
+            }
+            if ($itemCount > 0) {
+                echo json_encode([
+                    'status'  => 'error',
+                    'message' => "Không thể đổi tên kệ vì trên kệ đang còn {$itemCount} đôi giày! Vui lòng điều chuyển hoặc xuất hết hàng khỏi kệ trước khi đổi tên."
+                ]);
+                exit;
+            }
+        }
+
         // Kiểm tra xem tên kệ mới đã được dùng chưa (chỉ xét các kệ chưa bị xóa mềm)
         $existing = $this->warehouseModel->getShelfIdByName($new_name);
         if ($existing && intval($existing['shelf_id']) !== $shelf_id) {
