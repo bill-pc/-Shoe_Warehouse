@@ -37,7 +37,10 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
     && sed -i 's/Listen 80/Listen 10000/g' /etc/apache2/ports.conf \
     && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:10000>/g' /etc/apache2/sites-available/000-default.conf \
-    && printf "\n<Directory /var/www/html/public>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n" >> /etc/apache2/sites-available/000-default.conf
+    && printf "\n<Directory /var/www/html/public>\n    Options -Indexes +FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n\n<Directory /var/www/html/public/uploads>\n    Options -Indexes\n    AllowOverride None\n    <FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n        Require all denied\n    </FilesMatch>\n</Directory>\n" >> /etc/apache2/sites-available/000-default.conf
+
+# 4b. Cấu hình giới hạn upload PHP phù hợp cho hóa đơn/chứng từ PDF & ảnh
+RUN printf "file_uploads = On\nupload_max_filesize = 16M\npost_max_size = 20M\nmax_file_uploads = 20\nmemory_limit = 256M\nmax_execution_time = 120\n" > /usr/local/etc/php/conf.d/uploads.ini
 
 # 5. Thiết lập thư mục làm việc
 WORKDIR /var/www/html
@@ -49,19 +52,22 @@ RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progre
 # 7. Copy toàn bộ source code project (đã lọc qua .dockerignore)
 COPY . .
 
-# 8. Tạo và cấp quyền đọc/ghi cho các thư mục upload/tạm
+# 8. Tạo và cấp quyền đọc/ghi cho các thư mục upload/tạm (bao gồm public/uploads/documents)
 RUN mkdir -p /var/www/html/public/assets/img_product \
              /var/www/html/public/assets/img_logo \
              /var/www/html/public/assets/img_temp \
+             /var/www/html/public/uploads/documents \
     && chown -R www-data:www-data /var/www/html/public/assets/img_product \
                                   /var/www/html/public/assets/img_logo \
                                   /var/www/html/public/assets/img_temp \
+                                  /var/www/html/public/uploads \
     && chmod -R 775 /var/www/html/public/assets/img_product \
                     /var/www/html/public/assets/img_logo \
-                    /var/www/html/public/assets/img_temp
+                    /var/www/html/public/assets/img_temp \
+                    /var/www/html/public/uploads
 
 # 9. Mở cổng 10000 theo chuẩn Render Web Service
 EXPOSE 10000
 
-# 10. Chạy Apache ở chế độ foreground để container luôn hoạt động
-CMD ["apache2-foreground"]
+# 10. Đảm bảo quyền ghi thư mục uploads lúc runtime (hỗ trợ cả khi gắn Render Persistent Disk) rồi chạy Apache
+CMD ["sh", "-c", "mkdir -p /var/www/html/public/uploads/documents && chown -R www-data:www-data /var/www/html/public/uploads && chmod -R 775 /var/www/html/public/uploads && exec apache2-foreground"]

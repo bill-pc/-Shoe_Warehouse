@@ -49,35 +49,8 @@ class ImportWorkflowController
 
     private function handleDocumentUpload(string $fieldName, string $prefix = 'DOC'): ?array
     {
-        if (!isset($_FILES[$fieldName]) || $_FILES[$fieldName]['error'] === UPLOAD_ERR_NO_FILE) {
-            return null;
-        }
-        if ($_FILES[$fieldName]['error'] !== UPLOAD_ERR_OK) {
-            return ['error' => 'Lỗi tải lên file chứng từ.'];
-        }
-
-        $origName = basename($_FILES[$fieldName]['name']);
-        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-        $allowedExt = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'webp', 'jfif', 'gif', 'bmp'];
-        if (!in_array($ext, $allowedExt, true)) {
-            return ['error' => 'Chỉ chấp nhận file chứng từ định dạng Ảnh, Word, Excel, PDF!'];
-        }
-
-        $uploadDir = __DIR__ . '/../../public/uploads/documents/';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0775, true);
-        }
-
-        $safeFileName = $prefix . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        $targetPath = $uploadDir . $safeFileName;
-        if (!move_uploaded_file($_FILES[$fieldName]['tmp_name'], $targetPath)) {
-            return ['error' => 'Không thể lưu file chứng từ lên máy chủ.'];
-        }
-
-        return [
-            'file_name' => $origName,
-            'file_path' => 'uploads/documents/' . $safeFileName,
-        ];
+        require_once __DIR__ . '/../helpers/UploadHelper.php';
+        return UploadHelper::uploadDocument($fieldName, $prefix);
     }
 
     /**
@@ -699,6 +672,9 @@ class ImportWorkflowController
                 exit;
             }
             $res = $this->model->createWarehouseRecordFromTicket($ticketId, (int)$_SESSION['user_id'], $note, $invoiceDoc, $accActualQty);
+            if (($res['status'] ?? '') !== 'success') {
+                UploadHelper::deleteOrphanFile($invoiceDoc);
+            }
         }
         if ($res['status'] === 'success') {
             $this->triggerWorkflowPusher('record_created', ['ticket_id' => $ticketId, 'record_code' => $res['record_code'] ?? '', 'staff_id' => (int)($res['staff_id'] ?? 0)]);
@@ -817,6 +793,9 @@ class ImportWorkflowController
         }
 
         $res = $this->model->saveReconciliationRecord($ticketId, (int)$_SESSION['user_id'], $result, $note, $invoiceDoc);
+        if (($res['status'] ?? '') !== 'success') {
+            UploadHelper::deleteOrphanFile($invoiceDoc);
+        }
         if ($res['status'] === 'success') {
             $this->triggerWorkflowPusher('reconciliation_saved', ['ticket_id' => $ticketId, 'result' => $result]);
         }
@@ -1375,6 +1354,9 @@ class ImportWorkflowController
         if (!in_array($reqType, ['IMPORT', 'EXPORT'], true)) $reqType = 'IMPORT';
 
         $ok = $this->model->approveTicket($ticketId, (int)$_SESSION['user_id'], $uploaded, $note, $accountantId);
+        if (!$ok) {
+            UploadHelper::deleteOrphanFile($uploaded);
+        }
         if ($ok) {
             $this->triggerWorkflowPusher('owner_approved', ['ticket_id' => $ticketId, 'status' => 'Đã duyệt', 'req_type' => $reqType]);
         }
@@ -1540,6 +1522,9 @@ class ImportWorkflowController
         }
 
         $ok = $this->model->updatePaymentProof($paymentId, (int)$_SESSION['user_id'], $bankRef, $uploaded);
+        if (!$ok) {
+            UploadHelper::deleteOrphanFile($uploaded);
+        }
         if ($ok) {
             $this->triggerWorkflowPusher('payment_proof_updated', ['payment_id' => $paymentId, 'status' => 'Đã thanh toán']);
         }
