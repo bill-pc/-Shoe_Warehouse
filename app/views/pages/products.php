@@ -183,14 +183,25 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
 
                                                         <td class="text-center">
                                                             <?php if (empty($locs)): ?>
-                                                                <span class="badge bg-secondary">Chưa cất</span>
-                                                            <?php else: ?>
+                                                                <span class="badge bg-secondary text-white">Chưa cất</span>
+                                                            <?php else:
+                                                                $visibleLocs = array_slice($locs, 0, 3);
+                                                                $extraCount = count($locs) - 3;
+                                                            ?>
                                                                 <div class="d-flex flex-column gap-1 align-items-center">
-                                                                    <?php foreach ($locs as $l): ?>
-                                                                        <span class="badge text-dark border border-secondary" style="font-size:12px;">
-                                                                            <?= $l['str'] ?>
+                                                                    <?php foreach ($visibleLocs as $l): ?>
+                                                                        <span class="badge text-white border border-light bg-dark bg-opacity-50" style="font-size:12px;">
+                                                                            <?= htmlspecialchars($l['str']) ?>
                                                                         </span>
                                                                     <?php endforeach; ?>
+                                                                    <?php if ($extraCount > 0): ?>
+                                                                        <button type="button"
+                                                                            class="btn btn-sm btn-outline-light py-0 px-2 mt-1"
+                                                                            style="font-size: 11px;"
+                                                                            onclick="showAllVariantLocations('<?= htmlspecialchars(addslashes($var['sku'])) ?>', '<?= $locsBase64 ?>')">
+                                                                            Xem thêm (+<?= $extraCount ?>)
+                                                                        </button>
+                                                                    <?php endif; ?>
                                                                 </div>
                                                             <?php endif; ?>
                                                         </td>
@@ -447,5 +458,50 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
         }
     }
 </style>
+
+<!-- Modal hiển thị toàn bộ vị trí kệ của 1 biến thể -->
+<div class="modal fade" id="allLocationsModal" tabindex="-1" aria-hidden="true" style="z-index: 1080;">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold mb-0">Toàn bộ vị trí kệ — <span id="allLocSkuTitle"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div id="allLocList" class="d-flex flex-wrap gap-2 justify-content-center"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-dark btn-sm" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showAllVariantLocations(sku, locsBase64) {
+        const titleEl = document.getElementById('allLocSkuTitle');
+        const listEl = document.getElementById('allLocList');
+        if (titleEl) titleEl.textContent = sku || '';
+        if (listEl) {
+            listEl.innerHTML = '';
+            try {
+                const decoded = JSON.parse(atob(locsBase64)) || [];
+                decoded.forEach(function(item) {
+                    const span = document.createElement('span');
+                    span.className = 'badge text-white border border-light bg-dark bg-opacity-50 px-2 py-1';
+                    span.style.fontSize = '12px';
+                    span.textContent = item.str || '';
+                    listEl.appendChild(span);
+                });
+            } catch (e) {
+                listEl.innerHTML = '<span class="text-white small">Không đọc được danh sách vị trí.</span>';
+            }
+        }
+        const modalEl = document.getElementById('allLocationsModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+</script>
 
 <script src="assets/js/product.js"></script>
