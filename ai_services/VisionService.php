@@ -85,14 +85,6 @@ class VisionService
 
         $decodedResponse = json_decode($result, true);
         if (json_last_error() === JSON_ERROR_NONE && isset($decodedResponse['status'])) {
-            // Nếu AI Server trả về ảnh đã tách nền (chế độ Render -> ngrok), ghi đè lại ảnh sạch nền trắng
-            if (($decodedResponse['status'] ?? '') === 'success' && !empty($decodedResponse['cleaned_image_base64'])) {
-                $cleanBytes = base64_decode((string)$decodedResponse['cleaned_image_base64'], true);
-                if ($cleanBytes !== false && strlen($cleanBytes) > 0 && is_writable($fullImagePath)) {
-                    @file_put_contents($fullImagePath, $cleanBytes);
-                }
-                unset($decodedResponse['cleaned_image_base64']);
-            }
             return $decodedResponse;
         }
 

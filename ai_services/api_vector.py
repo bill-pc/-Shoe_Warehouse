@@ -71,16 +71,10 @@ def _remove_bg_pil(raw_img: Image.Image) -> Image.Image:
 
 
 def clean_and_remove_background_from_path(image_path: str) -> Image.Image:
-    """Chế độ local XAMPP: mở ảnh từ đĩa, tách nền và ghi đè ảnh sạch."""
+    """Chế độ local XAMPP: mở ảnh từ đĩa, tách nền trong RAM để trích xuất vector (KHÔNG ghi đè ảnh gốc)."""
     try:
         raw_img = Image.open(image_path)
-        white_bg = _remove_bg_pil(raw_img)
-        ext = os.path.splitext(image_path)[1].lower()
-        if ext == '.png':
-            white_bg.save(image_path, "PNG")
-        else:
-            white_bg.save(image_path, "JPEG", quality=95)
-        return white_bg
+        return _remove_bg_pil(raw_img)
     except Exception as e:
         print(f"WARN rembg loi ({e}), dung anh goc thay the.")
         return Image.open(image_path).convert("RGB")
@@ -130,20 +124,11 @@ def scan_image():
             clean_img = clean_and_remove_background_from_bytes(image_bytes)
             vector = model.encode(clean_img).tolist()
 
-            # Trả kèm ảnh đã tách nền (base64) để Render ghi đè ảnh sạch nền trắng lên server
-            out_buf = io.BytesIO()
-            if ext == '.png':
-                clean_img.save(out_buf, format="PNG")
-            else:
-                clean_img.save(out_buf, format="JPEG", quality=92)
-            cleaned_b64 = base64.b64encode(out_buf.getvalue()).decode('ascii')
-
             return jsonify({
                 "status": "success",
                 "vector": vector,
                 "embedding_dimension": len(vector),
                 "temp_image": os.path.basename(file.filename),
-                "cleaned_image_base64": cleaned_b64,
             })
 
         # Chế độ 2: Nhận JSON image_path (tương thích ngược cho local XAMPP)
