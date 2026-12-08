@@ -103,8 +103,9 @@
                         </div>
                     </div>
 
-                    <!-- BƯỚC 3: Vẽ lưới. Dùng globalMaxSlots để các ô bằng nhau, nhưng chỉ vẽ localMaxSlots ô -->
-                    <div class="shelf-grid" style="grid-template-columns: 60px repeat(<?= $globalMaxSlots ?>, 1fr);">
+                    <!-- BƯỚC 3: Vẽ lưới. Dùng globalMaxSlots để các ô bằng nhau, bọc trong .shelf-grid-scroll để không bao giờ lệch/tràn trên mobile -->
+                    <div class="shelf-grid-scroll">
+                        <div class="shelf-grid" style="--shelf-cols: <?= $globalMaxSlots ?>;">
                         <?php
                         for ($tier = $localMaxTiers; $tier >= 1; $tier--):
                             // Ép nhãn tầng luôn rớt xuống dòng mới bằng grid-column: 1
@@ -184,6 +185,7 @@
                             endfor; // Kết thúc lặp Slot
                         endfor; // Kết thúc lặp Tầng
                         ?>
+                        </div>
                     </div>
                 </div>
             </div>

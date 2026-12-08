@@ -149,6 +149,57 @@
     canvas {
         max-width: 100% !important;
     }
+
+    /* Dashboard Cards: 2 cột đều nhau trên Tablet & Mobile */
+    .cards {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+
+    .cards > .clickable-card {
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    .cards > .clickable-card .card {
+        height: 100% !important;
+        padding: 12px !important;
+    }
+
+    .cards > .clickable-card p {
+        font-size: 0.8rem !important;
+        line-height: 1.25;
+    }
+
+    .cards > .clickable-card h5 {
+        font-size: 1.05rem !important;
+    }
+
+    /* Trang Kệ hàng: giữ khung & ô thẳng hàng tuyệt đối */
+    .warehouse-map-box {
+        padding: 14px !important;
+    }
+
+    .shelf-wrapper {
+        padding: 12px !important;
+    }
+
+    .shelf-grid {
+        grid-template-columns: 36px repeat(var(--shelf-cols, 6), minmax(42px, 1fr)) !important;
+        gap: 6px !important;
+        padding: 4px !important;
+    }
+
+    .tier-label {
+        padding-right: 6px !important;
+        font-size: 0.8rem !important;
+    }
+
+    .shelf-cell {
+        font-size: 13px !important;
+        border-radius: 6px !important;
+    }
 }
 
 /* Điện thoại nhỏ (< 576px) */
@@ -179,5 +230,35 @@
     .btn-sm {
         padding: 4px 8px !important;
         font-size: 0.8rem !important;
+    }
+
+    /* Các thẻ KPI trên trang Báo cáo: 2 card / hàng gọn gàng trên điện thoại */
+    .row.g-3.mb-4 > .col-md-3 {
+        flex: 0 0 50% !important;
+        max-width: 50% !important;
+    }
+
+    .card-custom {
+        padding: 12px !important;
+    }
+
+    .card-custom .stat-label {
+        font-size: 0.78rem !important;
+    }
+
+    .card-custom .stat-value {
+        font-size: 1.05rem !important;
+    }
+}
+
+/* Màn hình siêu hẹp (< 360px): 1 card / hàng để không vỡ chữ */
+@media (max-width: 359.98px) {
+    .cards {
+        grid-template-columns: 1fr !important;
+    }
+
+    .row.g-3.mb-4 > .col-md-3 {
+        flex: 0 0 100% !important;
+        max-width: 100% !important;
     }
 }
