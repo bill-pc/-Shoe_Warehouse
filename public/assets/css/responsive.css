@@ -86,29 +86,33 @@
 
     html,
     body {
+        height: auto !important;
+        min-height: 100% !important;
+        overflow-y: auto !important;
         overflow-x: hidden !important;
+        overscroll-behavior-y: auto !important;
         max-width: 100vw !important;
     }
 
-    /* Đặt khoảng đệm đáy chính xác vào container quản lý cuộn (.content) để Bottom Nav không bao giờ che nội dung */
+    /* Đặt khoảng đệm đáy chính xác và trả quyền cuộn về document để bật Pull-to-Refresh trên điện thoại */
     .app {
         width: 100% !important;
-        height: 100vh !important;
-        height: 100dvh !important;
+        height: auto !important;
+        min-height: 100dvh !important;
     }
 
     .main {
         width: 100% !important;
         max-width: 100% !important;
         padding: 0 !important;
+        overflow: visible !important;
     }
 
     .content {
         flex: 1 1 auto !important;
         padding: 8px 6px calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px) 6px !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch;
+        overflow: visible !important;
+        height: auto !important;
     }
 
     .page-body {
