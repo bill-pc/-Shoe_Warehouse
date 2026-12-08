@@ -29,12 +29,68 @@
     display: block;
 }
 
+/* Bottom Navigation Bar cho Mobile (theo phong cách img1/img2) */
+.mobile-bottom-nav {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 62px;
+    background: #0b0e11;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    z-index: 1040;
+    padding: 4px 6px env(safe-area-inset-bottom, 4px);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25);
+}
+
+.mobile-bottom-nav a,
+.mobile-bottom-nav button {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: rgba(255, 255, 255, 0.58);
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 4px 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mobile-bottom-nav a i,
+.mobile-bottom-nav button i {
+    font-size: 16px;
+}
+
+.mobile-bottom-nav a.active {
+    color: #ffffff;
+}
+
 /* Tablet & Điện thoại (< 992px) */
 @media (max-width: 991.98px) {
+    .mobile-bottom-nav {
+        display: flex;
+    }
+
     html,
     body {
         overflow-x: hidden !important;
         max-width: 100vw !important;
+    }
+
+    /* Chừa khoảng trống dưới cùng để không bị Bottom Nav che nội dung */
+    .main-content,
+    .content-wrapper,
+    main {
+        padding-bottom: 80px !important;
     }
 
     /* Chuyển Sidebar thành ngăn kéo trượt (Off-canvas Drawer) */
@@ -150,11 +206,11 @@
         max-width: 100% !important;
     }
 
-    /* Dashboard Cards: 2 cột đều nhau trên Tablet & Mobile */
+    /* Dashboard Cards: 2 cột đều nhau bo góc lớn giống img1 */
     .cards {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 10px !important;
+        gap: 12px !important;
     }
 
     .cards > .clickable-card {
@@ -164,7 +220,8 @@
 
     .cards > .clickable-card .card {
         height: 100% !important;
-        padding: 12px !important;
+        padding: 14px !important;
+        border-radius: 14px !important;
     }
 
     .cards > .clickable-card p {
@@ -173,7 +230,27 @@
     }
 
     .cards > .clickable-card h5 {
-        font-size: 1.05rem !important;
+        font-size: 1.1rem !important;
+        font-weight: 700;
+    }
+
+    /* Danh mục & Sản phẩm: 2 thẻ / hàng gọn gàng giống img2 */
+    .row.g-4 > .col-md-4,
+    .row.g-4 > .col-lg-3,
+    .row.g-3 > .col-md-4,
+    .row.g-3 > .col-lg-3 {
+        flex: 0 0 50% !important;
+        max-width: 50% !important;
+    }
+
+    .row.g-4 > .col-md-4 .card,
+    .row.g-4 > .col-lg-3 .card {
+        border-radius: 14px !important;
+    }
+
+    .row.g-4 > .col-md-4 .card img,
+    .row.g-4 > .col-lg-3 .card img {
+        max-height: 92px !important;
     }
 
     /* Trang Kệ hàng: giữ khung & ô thẳng hàng tuyệt đối */

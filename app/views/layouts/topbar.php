@@ -181,6 +181,56 @@ $allCategories = $cModel->getAll();
 
 <div id="mobileSidebarBackdrop" class="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
 
+<?php
+$__mbRole = strtoupper($_SESSION['role'] ?? '');
+$__mbPage = $_GET['page'] ?? 'dashboard';
+?>
+<nav class="mobile-bottom-nav" aria-label="Điều hướng nhanh trên điện thoại">
+    <a href="index.php?page=dashboard" class="<?= $__mbPage === 'dashboard' ? 'active' : '' ?>">
+        <i class="fas fa-th-large"></i>
+        <span>Tổng quan</span>
+    </a>
+    <?php if (in_array($__mbRole, ['MANAGER', 'STAFF', 'OWNER'], true)): ?>
+        <a href="index.php?page=categories" class="<?= in_array($__mbPage, ['categories', 'products'], true) ? 'active' : '' ?>">
+            <i class="fas fa-boxes"></i>
+            <span>Sản phẩm</span>
+        </a>
+        <a href="index.php?page=warehouse_map" class="<?= $__mbPage === 'warehouse_map' ? 'active' : '' ?>">
+            <i class="fas fa-map-marked-alt"></i>
+            <span>Kệ hàng</span>
+        </a>
+    <?php elseif ($__mbRole === 'ACCOUNTANT'): ?>
+        <a href="index.php?page=warehouse_records&record_type=IMPORT" class="<?= $__mbPage === 'warehouse_records' ? 'active' : '' ?>">
+            <i class="fas fa-file-signature"></i>
+            <span>Biên bản</span>
+        </a>
+        <a href="index.php?page=purchase_orders" class="<?= $__mbPage === 'purchase_orders' ? 'active' : '' ?>">
+            <i class="fas fa-file-invoice"></i>
+            <span>Đơn mua</span>
+        </a>
+    <?php elseif ($__mbRole === 'ADMIN'): ?>
+        <a href="index.php?page=employees" class="<?= $__mbPage === 'employees' ? 'active' : '' ?>">
+            <i class="fas fa-users"></i>
+            <span>Nhân viên</span>
+        </a>
+    <?php endif; ?>
+    <?php if ($__mbRole === 'STAFF'): ?>
+        <a href="index.php?page=staff_ticket_history" class="<?= $__mbPage === 'staff_ticket_history' ? 'active' : '' ?>">
+            <i class="fas fa-history"></i>
+            <span>Công việc</span>
+        </a>
+    <?php elseif (in_array($__mbRole, ['MANAGER', 'OWNER', 'ACCOUNTANT'], true)): ?>
+        <a href="index.php?page=report" class="<?= $__mbPage === 'report' ? 'active' : '' ?>">
+            <i class="fas fa-chart-bar"></i>
+            <span>Báo cáo</span>
+        </a>
+    <?php endif; ?>
+    <button type="button" onclick="toggleMobileSidebar()">
+        <i class="fas fa-bars"></i>
+        <span>Menu</span>
+    </button>
+</nav>
+
 <div class="topbar mb-4 d-flex justify-content-between align-items-center p-3 rounded shadow-sm ">
 
     <button type="button" id="mobileSidebarToggle" class="mobile-sidebar-toggle me-2" onclick="toggleMobileSidebar()" aria-label="Mở menu">
