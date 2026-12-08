@@ -215,6 +215,11 @@ class WarehouseController
             exit;
         }
 
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/', $name)) {
+            echo json_encode(['status' => 'error', 'message' => 'Tên kệ không hợp lệ! Phải bắt đầu bằng chữ cái, chỉ chứa chữ cái, số và dấu "-" (VD: A, A1, AA123, A1B, A-1, A-01, A-01-B).']);
+            exit;
+        }
+
         //RÀNG BUỘC KIỂM TRA TRÙNG TÊN KỆ CHỦ ĐỘNG
 
         $existing = $this->warehouseModel->getShelfIdByName($name);
@@ -360,6 +365,11 @@ class WarehouseController
 
         if ($shelf_id <= 0 || empty($new_name)) {
             echo json_encode(['status' => 'error', 'message' => 'Dữ liệu không hợp lệ!']);
+            exit;
+        }
+
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/', $new_name)) {
+            echo json_encode(['status' => 'error', 'message' => 'Tên kệ không hợp lệ! Phải bắt đầu bằng chữ cái, chỉ chứa chữ cái, số và dấu "-" (VD: A, A1, AA123, A1B, A-1, A-01, A-01-B).']);
             exit;
         }
 

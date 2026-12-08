@@ -201,8 +201,11 @@
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
-                    <label class="form-label text-white-50 fw-bold small">Tên/Mã Kệ (Vd: A, B1)</label>
-                    <input type="text" id="new_shelf_name" class="form-control bg-black text-white border-secondary" placeholder="Tên kệ...">
+                    <label class="form-label text-white-50 fw-bold small">Tên/Mã Kệ</label>
+                    <input type="text" id="new_shelf_name" class="form-control bg-black text-white border-secondary" placeholder="VD: A, A1, A-01, A-01-B...">
+                    <div class="form-text text-primary small mt-1">
+                        <i class="fas fa-info-circle me-1"></i>Tên kệ hợp lệ: bắt đầu bằng chữ cái, chỉ gồm chữ, số và dấu <code>-</code> (VD: <strong>A, A1, AA123, A1B, A-1, A-01, A-01-B</strong>).
+                    </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label text-white-50 fw-bold small">Sức chứa tối đa của 1 ô (Số lượng)</label>
