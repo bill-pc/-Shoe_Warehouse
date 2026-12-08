@@ -215,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
             msg += `<span class='text-danger'>Còn <b>${window.moveState.unallocatedQty}</b> đôi chưa phân bổ. Hãy click chọn thêm ô đích!</span>`;
             btnConfirm.disabled = true;
         } else {
-            msg += `<span class='text-success fw-bold'><i class='fas fa-check-circle'></i> Tuyệt vời! Đã phân bổ xong toàn bộ. Nhấn Xác Nhận!</span>`;
+            msg += `<span class='text-success fw-bold'><i class='fas fa-check-circle'></i>Đã phân bổ xong toàn bộ. Nhấn Xác Nhận!</span>`;
             btnConfirm.disabled = false;
         }
         msg += `</div>`;
