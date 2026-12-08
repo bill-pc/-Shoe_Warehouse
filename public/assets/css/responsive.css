@@ -105,7 +105,7 @@
 
     .content {
         flex: 1 1 auto !important;
-        padding: 12px 12px calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px) 12px !important;
+        padding: 8px 6px calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px) 6px !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
         -webkit-overflow-scrolling: touch;
@@ -113,6 +113,12 @@
 
     .page-body {
         padding-bottom: 12px !important;
+        font-size: 13px;
+    }
+
+    .container-fluid {
+        padding-left: 4px !important;
+        padding-right: 4px !important;
     }
 
     /* Đảm bảo các nút thao tác trong Card danh mục & Card sản phẩm hiển thị đầy đủ, không bị cắt */
@@ -186,15 +192,58 @@
         font-size: 0.82rem !important;
     }
 
-    /* Bảng dữ liệu cuộn ngang mượt */
+    /* Bảng dữ liệu cuộn ngang mượt, giữ đủ chiều rộng không bị ép mất chữ */
     .table-responsive {
         -webkit-overflow-scrolling: touch;
         overflow-x: auto !important;
         width: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
     }
 
-    .table {
-        font-size: 0.86rem;
+    .table-responsive > .table {
+        width: max-content !important;
+        min-width: 100% !important;
+        margin-bottom: 0 !important;
+        font-size: 11.5px !important;
+    }
+
+    .table th,
+    .table td {
+        padding: 5px 6px !important;
+        line-height: 1.25 !important;
+        vertical-align: middle !important;
+    }
+
+    .table .ps-4,
+    .table .ps-3 {
+        padding-left: 6px !important;
+    }
+
+    .table .pe-4,
+    .table .pe-3 {
+        padding-right: 6px !important;
+    }
+
+    .table th {
+        white-space: nowrap !important;
+        font-size: 11px !important;
+    }
+
+    /* Thu nhỏ ảnh thumbnail trong bảng tạo phiếu & chi tiết phiếu */
+    .table img {
+        max-width: 44px !important;
+        max-height: 44px !important;
+    }
+
+    .table .fs-5,
+    .table .fs-4 {
+        font-size: 12.5px !important;
+    }
+
+    .table .badge {
+        font-size: 10px !important;
+        padding: 3px 5px !important;
     }
 
     /* Thanh lọc & header trang tự xuống dòng */
@@ -309,32 +358,63 @@
 
 /* Điện thoại nhỏ (< 576px) */
 @media (max-width: 575.98px) {
-    .main-content,
-    .content-wrapper,
-    main {
-        padding: 8px !important;
+    .content {
+        padding: 6px 4px calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 28px) 4px !important;
+    }
+
+    .page-body {
+        font-size: 12px;
     }
 
     h1, .h1, .page-title {
-        font-size: 1.35rem !important;
+        font-size: 1.2rem !important;
     }
 
     h4, .h4 {
-        font-size: 1.15rem !important;
+        font-size: 1.05rem !important;
+    }
+
+    h5, .h5 {
+        font-size: 0.95rem !important;
+    }
+
+    .topbar {
+        padding: 8px 8px !important;
+        margin-bottom: 10px !important;
     }
 
     .topbar #userMenu {
-        padding: 4px 8px !important;
-        font-size: 0.85rem;
+        padding: 4px 6px !important;
+        font-size: 0.8rem;
     }
 
-    .card-body {
-        padding: 12px !important;
+    .card-body,
+    .modal-body {
+        padding: 8px 6px !important;
+    }
+
+    .modal-header,
+    .modal-footer {
+        padding: 8px 10px !important;
+    }
+
+    .modal-dialog,
+    .modal-dialog.modal-xl,
+    .modal-dialog.modal-lg {
+        max-width: calc(100% - 8px) !important;
+        margin: 4px auto !important;
+    }
+
+    .form-control,
+    .form-select,
+    .input-group-text {
+        font-size: 12px !important;
+        padding: 5px 8px !important;
     }
 
     .btn-sm {
-        padding: 4px 8px !important;
-        font-size: 0.8rem !important;
+        padding: 4px 7px !important;
+        font-size: 11px !important;
     }
 
     /* Các thẻ KPI trên trang Báo cáo: 2 card / hàng gọn gàng trên điện thoại */
@@ -344,15 +424,15 @@
     }
 
     .card-custom {
-        padding: 12px !important;
+        padding: 8px 6px !important;
     }
 
     .card-custom .stat-label {
-        font-size: 0.78rem !important;
+        font-size: 11px !important;
     }
 
     .card-custom .stat-value {
-        font-size: 1.05rem !important;
+        font-size: 14px !important;
     }
 }
 
