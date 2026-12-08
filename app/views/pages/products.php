@@ -241,13 +241,6 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                                                                     </form>
                                                                 <?php endif; ?>
 
-                                                                <!-- xem qr -->
-                                                                <button type="button" class="btn btn-sm btn-outline-dark"
-                                                                    onclick="printVariantQR('<?= $var['sku'] ?>', '<?= addslashes($pro['product_name']) ?>', '<?= $var['color'] ?>', '<?= $var['size'] ?>', '<?= $var['variant_id'] ?>')"
-                                                                    title="In mã QR">
-                                                                    <i class="fas fa-qrcode"></i>
-                                                                </button>
-
                                                             </div>
                                                         </td>
                                                     </tr>
