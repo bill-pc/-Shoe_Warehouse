@@ -245,7 +245,7 @@ window.openOwnerReviewModal = async function(ticketId) {
                         ${(() => {
                             let grandTotal = 0;
                             const rowsHtml = (d.details || []).map(it => {
-                                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                                 const unit = Number(it.import_price || 0);
                                 const qty = Number(it.quantity || 0);
                                 const sub = unit * qty;

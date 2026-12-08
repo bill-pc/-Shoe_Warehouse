@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../helpers/ImageHelper.php'; ?>
 <!-- Dòng này cực kỳ quan trọng để JS lấy được ID nhân viên -->
 <div id="user-context" data-user-id="<?= $_SESSION['user_id'] ?? 0 ?>" class="d-none"></div>
 <link rel="stylesheet" href="assets/css/topbar.css">

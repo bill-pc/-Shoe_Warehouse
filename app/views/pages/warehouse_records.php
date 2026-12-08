@@ -218,7 +218,7 @@ $isAccountant = strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT';
             document.getElementById('rec_prev_note').textContent = tk.note || '-';
             let sumExp = 0, sumEmp = 0, sumAct = 0, grandTotal = 0;
             const rows = details.map((it, idx) => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 const exp = Number(it.quantity || 0);
                 const emp = Number(it.processed_qty || 0);
                 const unit = Number(it.import_price || 0);
@@ -423,7 +423,7 @@ window.openRecordDetailModal = async function(recordId) {
 
         let sumExp = 0, sumAct = 0, grandTotal = 0;
         const rowsHtml = details.map(it => {
-            const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+            const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
             const exp = Number(it.expected_qty || 0);
             const act = Number(it.actual_qty || 0);
             const unit = Number(it.import_price || 0);

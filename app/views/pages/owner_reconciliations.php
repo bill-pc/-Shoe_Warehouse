@@ -136,7 +136,7 @@ window.openOwnerReconcileModal = async function(ticketId) {
         const bCls = rr.result === 'Khớp dữ liệu' ? 'bg-success' : 'bg-danger';
 
         const renderReqOrdRows = (items) => (items || []).map(it => {
-            const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+            const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
             const q = Number(it.quantity || 0), p = Number(it.unit_price || 0);
             return `<tr>
                 <td class="p-1"><img src="${esc(img)}" class="rounded bg-white" style="width:40px;height:40px;object-fit:contain;"></td>
@@ -151,7 +151,7 @@ window.openOwnerReconcileModal = async function(ticketId) {
         }).join('');
 
         const renderRecRows = (items) => (items || []).map(it => {
-            const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+            const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
             const exp = Number(it.expected_qty || 0), act = Number(it.actual_qty || 0), diff = act - exp;
             return `<tr>
                 <td class="p-1"><img src="${esc(img)}" class="rounded bg-white" style="width:40px;height:40px;object-fit:contain;"></td>

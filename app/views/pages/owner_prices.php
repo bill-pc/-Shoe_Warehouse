@@ -70,7 +70,8 @@ $current_category = $current_category ?? null;
             <?php if (empty($products)): ?>
                 <div class="col-12 text-center py-5 text-muted">Danh mục này chưa có sản phẩm nào.</div>
             <?php else: foreach ($products as $prod):
-                $imgSrc = !empty($prod['product_image']) ? 'assets/img_product/' . $prod['product_image'] : 'assets/images/placeholder.png';
+                require_once __DIR__ . '/../../helpers/ImageHelper.php';
+$imgSrc = resolveAssetUrl($prod['product_image'] ?? '', 'assets/img_product/', 'default_shoe.png');
                 $minP = (float)$prod['min_price'];
                 $maxP = (float)$prod['max_price'];
                 $priceText = ($minP <= 0 && $maxP <= 0)
@@ -200,7 +201,7 @@ window.openVariantPriceModal = async function(productId, productName) {
         }
         const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
         tbody.innerHTML = json.data.map(v => {
-            const imgSrc = v.product_image ? `assets/img_product/${v.product_image}` : 'assets/images/placeholder.png';
+            const imgSrc = resolveProductImg(v.product_image, 'assets/images/placeholder.png');
             return `
                 <tr>
                     <td>

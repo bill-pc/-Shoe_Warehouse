@@ -214,7 +214,7 @@ window.openAccReconcileModal = async function(ticketId) {
         const renderReqOrdRows = (items) => {
             let sumQty = 0, sumAmt = 0;
             const rows = (items || []).map(it => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 const q = Number(it.quantity || 0), p = Number(it.unit_price || 0), sub = q * p;
                 sumQty += q; sumAmt += sub;
                 return `<tr>
@@ -234,7 +234,7 @@ window.openAccReconcileModal = async function(ticketId) {
         const renderRecRows = (items) => {
             let sumExp = 0, sumAct = 0;
             const rows = (items || []).map(it => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 const exp = Number(it.expected_qty || 0), act = Number(it.actual_qty || 0), diff = act - exp;
                 sumExp += exp; sumAct += act;
                 return `<tr>
@@ -254,7 +254,7 @@ window.openAccReconcileModal = async function(ticketId) {
         const renderAccCheckRows = (items) => {
             let sumExp = 0;
             const rows = (items || []).map((it, idx) => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 const exp = Number(it.expected_qty ?? it.quantity ?? 0);
                 const empAct = Number(it.actual_qty ?? exp);
                 sumExp += exp;

@@ -102,7 +102,7 @@ foreach ($suggestions as $s) {
                                         <ul class="dropdown-menu shadow w-100 p-2" style="max-height: 300px; overflow-y: auto;">
                                             <?php foreach ($items as $item): ?>
                                                 <li class="d-flex align-items-center mb-2 border-bottom pb-1">
-                                                    <img src="assets/img_product/<?= $item['product_image'] ?? 'default.jpg' ?>"
+                                                    <img src="<?= htmlspecialchars(resolveAssetUrl($item['product_image'] ?? '', 'assets/img_product/', 'default_shoe.png')) ?>"
                                                         style="width: 40px; height: 40px; object-fit: cover;" class="rounded me-2">
                                                     <div style="font-size: 0.8rem;">
                                                         <div class="fw-bold"><?= htmlspecialchars($item['product_name']) ?></div>
@@ -171,7 +171,7 @@ foreach ($suggestions as $s) {
                         </div>
                         <div style="width: 280px; max-width: 100%;">
                             <label class="form-label fw-bold small">Ghi chú phiếu nhập</label>
-                            <textarea name="note" class="form-control form-control-sm" rows="1" placeholder="Nhập ghi chú (nếu có)..."></textarea>
+                            <textarea name="note" class="form-control form-control-sm" rows="3" style="min-height: 72px;" placeholder="Nhập ghi chú (nếu có)..."></textarea>
                         </div>
                     </div>
                     <div>
@@ -281,7 +281,7 @@ foreach ($suggestions as $s) {
             document.getElementById('imp_prev_note').textContent = po.note || '-';
             let grandTotal = 0;
             const rows = details.map(it => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 const unit = Number(it.import_price || 0);
                 const qty = Number(it.quantity || 0);
                 const sub = unit * qty;
@@ -338,7 +338,7 @@ foreach ($suggestions as $s) {
                     </div>
                     <div class="col-md-3">
                         <label class="form-label fw-bold small mb-1">Ghi chú phiếu xuất</label>
-                        <textarea name="note" class="form-control form-control-sm" rows="1" placeholder="Ghi chú (nếu có)..."></textarea>
+                        <textarea name="note" class="form-control form-control-sm" rows="3" style="min-height: 72px;" placeholder="Ghi chú (nếu có)..."></textarea>
                     </div>
                     <div class="col-md-2">
                         <button type="submit" id="btn_submit_create_exp" class="btn btn-dark btn-sm fw-bold w-100" disabled>
@@ -402,7 +402,7 @@ foreach ($suggestions as $s) {
             document.getElementById('exp_prev_addr').textContent = tk.receiver_address || '-';
             document.getElementById('exp_prev_app').textContent = tk.approved_by_name || '-';
             tbody.innerHTML = details.map(it => {
-                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                 return `<tr>
                     <td class="p-1"><img src="${esc(img)}" class="rounded" style="width:40px;height:40px;object-fit:contain;"></td>
                     <td class="small fw-bold">${esc(it.sku || 'N/A')}</td>
@@ -477,11 +477,11 @@ foreach ($suggestions as $s) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Địa chỉ *</label>
-                            <textarea name="buyer_address" class="form-control" rows="1" required placeholder="Nhập địa chỉ đơn vị mua hàng...">12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM</textarea>
+                            <textarea name="buyer_address" class="form-control" rows="3" style="min-height: 76px;" required placeholder="Nhập địa chỉ đơn vị mua hàng...">12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM</textarea>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Ghi chú đề nghị</label>
-                            <textarea name="note" class="form-control" rows="1" placeholder="Ghi chú thêm (nếu có)..."></textarea>
+                            <textarea name="note" class="form-control" rows="3" style="min-height: 76px;" placeholder="Ghi chú thêm (nếu có)..."></textarea>
                         </div>
                     </div>
                 <?php elseif ($type === 'IMPORT' && $importView === 'warehouse'): ?>
@@ -521,7 +521,7 @@ foreach ($suggestions as $s) {
                     <div class="row g-3 mb-4">
                         <div class="col-md-8">
                             <label class="form-label fw-bold">Ghi chú</label>
-                            <textarea name="note" class="form-control" rows="2" placeholder="Nhập ghi chú cho phiếu nhập kho (nếu có)..."></textarea>
+                            <textarea name="note" class="form-control" rows="3" style="min-height: 76px;" placeholder="Nhập ghi chú cho phiếu nhập kho (nếu có)..."></textarea>
                         </div>
                     </div>
                 <?php elseif ($type === 'EXPORT' && $importView === 'request'): ?>
@@ -560,11 +560,11 @@ foreach ($suggestions as $s) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Địa chỉ nhận *</label>
-                            <textarea name="receiver_address" class="form-control" rows="1" required placeholder="Nhập địa chỉ nơi nhận hàng..."></textarea>
+                            <textarea name="receiver_address" class="form-control" rows="3" style="min-height: 76px;" required placeholder="Nhập địa chỉ nơi nhận hàng..."></textarea>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Ghi chú</label>
-                            <textarea name="note" class="form-control" rows="1" placeholder="Nhập ghi chú đề nghị xuất (nếu có)..."></textarea>
+                            <textarea name="note" class="form-control" rows="3" style="min-height: 76px;" placeholder="Nhập ghi chú đề nghị xuất (nếu có)..."></textarea>
                         </div>
                     </div>
                 <?php else: ?>
@@ -634,7 +634,7 @@ foreach ($suggestions as $s) {
                                         return;
                                     }
                                     reqTbody.innerHTML = items.map(it => {
-                                        const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                                        const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                                         return `
                                             <tr>
                                                 <td class="p-1"><img src="${img}" class="rounded border" style="width:60px;height:60px;object-fit:cover;"></td>
@@ -1036,7 +1036,7 @@ foreach ($suggestions as $s) {
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Ghi chú phiếu</label>
-                        <textarea name="note" id="modal_ticket_note" class="form-control" rows="2" placeholder="Nhập ghi chú cho phiếu (nếu có)..."></textarea>
+                        <textarea name="note" id="modal_ticket_note" class="form-control" rows="3" style="min-height: 76px;" placeholder="Nhập ghi chú cho phiếu (nếu có)..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1318,7 +1318,7 @@ window.openRequestDetailModal = async function(ticketId) {
                         ${(() => {
                             let grandTotal = 0;
                             const rowsHtml = (d.details || []).map(it => {
-                                const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+                                const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
                                 const unit = Number(it.import_price || 0);
                                 const qty = Number(it.quantity || 0);
                                 const sub = unit * qty;
@@ -1431,7 +1431,7 @@ window.openRequestDetailModal = async function(ticketId) {
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold text-white-50">Địa chỉ nhận *</label>
-                                    <textarea name="receiver_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
+                                    <textarea name="receiver_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="3" style="min-height: 72px;" required></textarea>
                                 </div>
                             <?php else: ?>
                                 <div class="col-md-4">
@@ -1440,12 +1440,12 @@ window.openRequestDetailModal = async function(ticketId) {
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold text-white-50">Địa chỉ *</label>
-                                    <textarea name="buyer_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" required></textarea>
+                                    <textarea name="buyer_address" id="edit_req_buyer_address" class="form-control form-control-sm bg-dark text-white border-secondary" rows="3" style="min-height: 72px;" required></textarea>
                                 </div>
                             <?php endif; ?>
                             <div class="col-md-4">
                                 <label class="form-label small fw-bold text-white-50">Ghi chú</label>
-                                <textarea name="note" id="edit_req_note" class="form-control form-control-sm bg-dark text-white border-secondary" rows="1" placeholder="Ghi chú đề nghị..."></textarea>
+                                <textarea name="note" id="edit_req_note" class="form-control form-control-sm bg-dark text-white border-secondary" rows="3" style="min-height: 72px;" placeholder="Ghi chú đề nghị..."></textarea>
                             </div>
                         </div>
 
@@ -1541,7 +1541,7 @@ window.openRequestDetailModal = async function(ticketId) {
         }
         let grandTotal = 0;
         tbody.innerHTML = editItems.map((it, idx) => {
-            const img = it.product_image ? `assets/img_product/${it.product_image}` : 'assets/images/placeholder.png';
+            const img = resolveProductImg(it.product_image, 'assets/images/placeholder.png');
             const unit = Number(it.import_price || 0);
             const qty = Number(it.quantity || 1);
             const sub = unit * qty;
