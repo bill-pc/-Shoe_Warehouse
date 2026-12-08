@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     let html = '';
                     data.forEach(row => {
                         // Thiết lập đường dẫn ảnh sản phẩm
-                        const imgSrc = row.product_image ? `assets/img_product/${row.product_image}` : 'assets/images/placeholder.png';
+                        const imgSrc = resolveProductImg(row.product_image, 'assets/images/placeholder.png');
                         // Tính toán class màu sắc
                         const colorClass = type === 'IMPORT' ? 'text-success' : 'text-danger';
                         const sign = type === 'IMPORT' ? '+' : '-';

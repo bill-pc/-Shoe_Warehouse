@@ -167,6 +167,12 @@ $allCategories = $cModel->getAll();
     <?php $__pCfg = require __DIR__ . '/../../../config/pusherconfig.php'; ?>
     const PUSHER_CONFIG = <?= json_encode(['key' => $__pCfg['key'] ?? '', 'cluster' => $__pCfg['cluster'] ?? 'ap1']) ?>;
     const STOCK_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/stockconfig.php') ?>;
+    window.resolveProductImg = function (val, fallback) {
+        const v = String(val || '').trim();
+        if (!v) return fallback || 'assets/img_product/default_shoe.png';
+        if (/^https?:\/\//i.test(v)) return v;
+        return 'assets/img_product/' + v;
+    };
     window.toggleMobileSidebar = function (forceState) {
         const sb = document.querySelector('aside.sidebar');
         const bd = document.getElementById('mobileSidebarBackdrop');

@@ -269,7 +269,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                         // LẤY ẢNH GẮN VÀO GIAO DIỆN Ở ĐÂY NÈ
                         if (data && data.length > 0 && data[0].product_image) {
-                            imgPreview.src = `assets/img_product/${data[0].product_image}`;
+                            imgPreview.src = resolveProductImg(data[0].product_image);
                         } else {
                             imgPreview.src = 'assets/images/placeholder.png';
                         }
@@ -465,7 +465,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         let grandTotal = 0;
 
                         data.forEach(item => {
-                            const imgSrc = item.product_image ? `assets/img_product/${item.product_image}` : 'assets/images/placeholder.png';
+                            const imgSrc = resolveProductImg(item.product_image, 'assets/images/placeholder.png');
                             let expected = parseInt(item.quantity) || 0;
                             let actual = parseInt(item.processed_qty) || 0;
                             let unitPrice = Number(item.import_price || 0);

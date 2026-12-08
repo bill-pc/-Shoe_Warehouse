@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', function () {
             let grandTotal = 0;
 
             data.forEach(item => {
-                const imgSrc = item.product_image ? `assets/img_product/${item.product_image}` : 'assets/images/placeholder.png';
+                const imgSrc = resolveProductImg(item.product_image, 'assets/images/placeholder.png');
                 let expected = parseInt(item.quantity) || 0;
                 let actual = parseInt(item.processed_qty) || 0;
                 let unitPrice = Number(item.import_price || 0);

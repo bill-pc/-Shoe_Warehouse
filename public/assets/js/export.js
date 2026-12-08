@@ -236,7 +236,7 @@ async function autoFillExportForm(detailId) {
     document.getElementById('autofill_name').value = item.product_name;
     document.getElementById('autofill_color').value = item.color;
     document.getElementById('autofill_size').value = item.size;
-    document.getElementById('autofill_image').src = `assets/img_product/${item.product_image || 'default_shoe.png'}`;
+    document.getElementById('autofill_image').src = resolveProductImg(item.product_image);
 
     document.getElementById('pick_detail_id').value = item.detail_id;
     document.getElementById('pick_variant_id').value = item.variant_id;

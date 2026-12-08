@@ -36,8 +36,7 @@
 /* --- KHUNG CUỘN NGANG AN TOÀN CHO LƯỚI KỆ TRÊN MOBILE --- */
 .shelf-grid-scroll {
     width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow: visible;
     padding-bottom: 4px;
 }
 
@@ -87,7 +86,7 @@
     /* Đổ màu gradient Trắng - Đen theo tỷ lệ % */
     background: linear-gradient(to top, rgba(255, 255, 255, 0.95) var(--fill, 0%), rgba(0, 0, 0, 0.7) var(--fill, 0%));
     position: relative;
-    overflow: hidden;
+    overflow: visible !important;
 }
 
 @media (hover: hover) {

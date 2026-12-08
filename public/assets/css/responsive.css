@@ -260,6 +260,14 @@
         padding: 3px 5px !important;
     }
 
+    /* Cột Vị trí trong popup chi tiết: giữ mỗi mã vị trí trên 1 dòng, không bẻ chữ */
+    .modal .table td:has(.fa-map-marker-alt),
+    .modal .table td:has(.fa-map-marker-alt) > div {
+        white-space: nowrap !important;
+        word-break: normal !important;
+        min-width: 115px !important;
+    }
+
     /* Thanh lọc & header trang tự xuống dòng */
     .d-flex.justify-content-between {
         flex-wrap: wrap;
@@ -345,6 +353,11 @@
     }
 
     /* Trang Kệ hàng: giữ khung & ô thẳng hàng tuyệt đối */
+    .shelf-grid-scroll {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .warehouse-map-box {
         padding: 14px !important;
     }

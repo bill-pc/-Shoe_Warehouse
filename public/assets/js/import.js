@@ -260,7 +260,7 @@ function renderImportItemsUI() {
         return `
             <div id="import_row_${item.variant_id}" class="p-3 rounded border ${rowClass} transition-all" ${clickEvent}>
                 <div class="d-flex align-items-center">
-                    <img src="assets/img_product/${item.product_image || 'default_shoe.png'}" class="rounded me-3 border border-secondary bg-white" style="width: 50px; height: 50px; object-fit: contain;">
+                    <img src="${resolveProductImg(item.product_image)}" class="rounded me-3 border border-secondary bg-white" style="width: 50px; height: 50px; object-fit: contain;">
                     <div class="flex-grow-1">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="fw-bold small ${isProcessed ? 'text-success' : 'text-white'}">${item.product_name}</span>
@@ -544,7 +544,7 @@ function renderSuggestionDropdown(matches, tempImage) {
                    id="suggestion_item_${idx}"
                    data-val='${valStr}'
                    onclick="selectCustomSuggestion(this)">
-                    <img src="assets/img_product/${cleanObj.product_image}" class="rounded bg-white me-3 border border-secondary" style="width: 45px; height: 45px; object-fit: contain;">
+                    <img src="${resolveProductImg(cleanObj.product_image)}" class="rounded bg-white me-3 border border-secondary" style="width: 45px; height: 45px; object-fit: contain;">
                     <div class="d-flex flex-column">
                         <span class="small fw-bold text-wrap" style="white-space: normal;">${displayText}</span>
                         <span class="text-warning small" style="font-size: 0.7rem;">${mark}</span>
@@ -557,7 +557,7 @@ function renderSuggestionDropdown(matches, tempImage) {
         imagesHtml += `
             <div class="text-center me-2 mb-2 p-1 rounded border ${borderClass} bg-dark" 
                  onclick="selectSuggestionImage(${idx})" style="width: 80px; cursor: pointer;">
-                <img src="assets/img_product/${cleanObj.product_image}" class="rounded bg-white mb-1 w-100" style="height: 50px; object-fit: contain;">
+                <img src="${resolveProductImg(cleanObj.product_image)}" class="rounded bg-white mb-1 w-100" style="height: 50px; object-fit: contain;">
                 <div class="small fw-bold text-warning" style="font-size: 0.75rem;">${score}%</div>
             </div>
         `;
@@ -603,7 +603,7 @@ window.selectCustomSuggestion = function (element) {
     const parsedData = JSON.parse(element.getAttribute('data-val'));
     const previewImg = document.getElementById('import_suggestion_preview_img');
     if (previewImg) {
-        previewImg.src = `assets/img_product/${parsedData.product_image}`;
+        previewImg.src = resolveProductImg(parsedData.product_image);
     }
 
     // Cập nhật text trên nút bấm
@@ -1422,7 +1422,7 @@ function showManualProductSuggestions() {
         const valStr = JSON.stringify(p).replace(/'/g, "&#39;");
         return `
             <a href="javascript:void(0)" class="list-group-item list-group-item-action bg-dark text-white border-secondary py-2 d-flex align-items-center" onclick='selectManualProduct(${JSON.stringify(p)})'>
-                <img src="assets/img_product/${p.product_image}" class="rounded bg-white me-2 border border-secondary" style="width: 32px; height: 32px; object-fit: contain;">
+                <img src="${resolveProductImg(p.product_image)}" class="rounded bg-white me-2 border border-secondary" style="width: 32px; height: 32px; object-fit: contain;">
                 <div class="d-flex flex-column">
                     <span class="small fw-bold">${p.product_name}</span>
                     <span class="text-white-50" style="font-size: 0.7rem;">Hãng: ${p.brand}</span>
