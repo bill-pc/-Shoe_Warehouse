@@ -1,6 +1,7 @@
 <!-- Dòng này cực kỳ quan trọng để JS lấy được ID nhân viên -->
 <div id="user-context" data-user-id="<?= $_SESSION['user_id'] ?? 0 ?>" class="d-none"></div>
 <link rel="stylesheet" href="assets/css/topbar.css">
+<link rel="stylesheet" href="assets/css/responsive.css">
 <style>
     /* Đồng bộ giao diện kính mờ tối (Glassmorphism) cho toàn bộ popup hệ thống */
     .modal .modal-content {
@@ -166,10 +167,25 @@ $allCategories = $cModel->getAll();
     <?php $__pCfg = require __DIR__ . '/../../../config/pusherconfig.php'; ?>
     const PUSHER_CONFIG = <?= json_encode(['key' => $__pCfg['key'] ?? '', 'cluster' => $__pCfg['cluster'] ?? 'ap1']) ?>;
     const STOCK_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/stockconfig.php') ?>;
+    window.toggleMobileSidebar = function (forceState) {
+        const sb = document.querySelector('aside.sidebar');
+        const bd = document.getElementById('mobileSidebarBackdrop');
+        if (!sb) return;
+        const willOpen = (typeof forceState === 'boolean') ? forceState : !sb.classList.contains('mobile-open');
+        sb.classList.toggle('mobile-open', willOpen);
+        if (bd) bd.classList.toggle('show', willOpen);
+        document.body.style.overflow = willOpen ? 'hidden' : '';
+    };
 </script>
 
 
+<div id="mobileSidebarBackdrop" class="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
 <div class="topbar mb-4 d-flex justify-content-between align-items-center p-3 rounded shadow-sm ">
+
+    <button type="button" id="mobileSidebarToggle" class="mobile-sidebar-toggle me-2" onclick="toggleMobileSidebar()" aria-label="Mở menu">
+        <i class="fas fa-bars"></i>
+    </button>
 
     <div class="search-box flex-grow-1 me-4 position-relative">
         <input type="text" id="mainSearch" class="form-control " placeholder="Tìm tên giày, size, mã SKU, màu sắc..." style="max-width: 400px;" autocomplete="off">
