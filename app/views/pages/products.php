@@ -191,7 +191,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                                                                 <div class="d-flex flex-column gap-1 align-items-center">
                                                                     <?php foreach ($visibleLocs as $l): ?>
                                                                         <span class="badge text-white border border-light bg-dark bg-opacity-50" style="font-size:12px;">
-                                                                            <?= htmlspecialchars($l['str']) ?>
+                                                                            <?= strip_tags((string)$l['str'], '<b>') ?>
                                                                         </span>
                                                                     <?php endforeach; ?>
                                                                     <?php if ($extraCount > 0): ?>
@@ -490,7 +490,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                     const span = document.createElement('span');
                     span.className = 'badge text-white border border-light bg-dark bg-opacity-50 px-2 py-1';
                     span.style.fontSize = '12px';
-                    span.textContent = item.str || '';
+                    span.innerHTML = item.str || '';
                     listEl.appendChild(span);
                 });
             } catch (e) {
