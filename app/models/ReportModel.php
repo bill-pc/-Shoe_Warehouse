@@ -929,4 +929,107 @@ class ReportModel
             'shelves'         => $shelves,
         ];
     }
+
+    /**
+     * THỐNG KÊ SỐ NHÀ CUNG CẤP HIỆN TẠI & XẾP HẠNG GIÁ TRỊ NHẬP / XUẤT TỪ LỚN ĐẾN BÉ
+     * Theo 4 cấp: Nhà cung cấp, Hãng (Danh mục), Sản phẩm, Biến thể
+     */
+    public function getValueRankingStats(string $startDate, string $endDate): array
+    {
+        $fromTs = $startDate . ' 00:00:00';
+        $toTs   = $endDate . ' 23:59:59';
+
+        // 1. Tổng số nhà cung cấp hiện tại
+        $resSupCnt = pg_query(
+            $this->conn,
+            "SELECT COUNT(*) AS total_suppliers,
+                    COUNT(*) FILTER (WHERE status = true) AS active_suppliers
+             FROM suppliers
+             WHERE is_deleted = false"
+        );
+        $supCntRow = $resSupCnt ? (pg_fetch_assoc($resSupCnt) ?: []) : [];
+
+        // 2. Xếp hạng theo Nhà cung cấp (dựa trên transactions + liên kết supplier qua category/supplier)
+        $sqlSup = "SELECT
+                       COALESCE(NULLIF(s.supplier_name, ''), 'Chưa gắn NCC') AS name,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS import_qty,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_value,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS export_qty,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS export_value,
+                       COALESCE(SUM(t.quantity * COALESCE(pv.import_price, 0)), 0) AS total_value
+                   FROM transactions t
+                   JOIN product_variants pv ON t.variant_id = pv.variant_id
+                   JOIN products p ON pv.product_id = p.product_id
+                   JOIN categories c ON p.category_id = c.category_id
+                   LEFT JOIN suppliers s ON c.supplier_id = s.supplier_id
+                   WHERE t.created_at BETWEEN $1 AND $2
+                   GROUP BY COALESCE(NULLIF(s.supplier_name, ''), 'Chưa gắn NCC')
+                   ORDER BY total_value DESC, import_value DESC";
+        $resSup = pg_query_params($this->conn, $sqlSup, [$fromTs, $toTs]);
+
+        // 3. Xếp hạng theo Hãng (Danh mục)
+        $sqlBrand = "SELECT
+                         c.category_name AS name,
+                         COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS import_qty,
+                         COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_value,
+                         COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS export_qty,
+                         COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS export_value,
+                         COALESCE(SUM(t.quantity * COALESCE(pv.import_price, 0)), 0) AS total_value
+                     FROM transactions t
+                     JOIN product_variants pv ON t.variant_id = pv.variant_id
+                     JOIN products p ON pv.product_id = p.product_id
+                     JOIN categories c ON p.category_id = c.category_id
+                     WHERE t.created_at BETWEEN $1 AND $2
+                     GROUP BY c.category_id, c.category_name
+                     ORDER BY total_value DESC, import_value DESC";
+        $resBrand = pg_query_params($this->conn, $sqlBrand, [$fromTs, $toTs]);
+
+        // 4. Xếp hạng theo Sản phẩm
+        $sqlProd = "SELECT
+                        p.product_name AS name,
+                        c.category_name AS brand,
+                        COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS import_qty,
+                        COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_value,
+                        COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS export_qty,
+                        COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS export_value,
+                        COALESCE(SUM(t.quantity * COALESCE(pv.import_price, 0)), 0) AS total_value
+                    FROM transactions t
+                    JOIN product_variants pv ON t.variant_id = pv.variant_id
+                    JOIN products p ON pv.product_id = p.product_id
+                    JOIN categories c ON p.category_id = c.category_id
+                    WHERE t.created_at BETWEEN $1 AND $2
+                    GROUP BY p.product_id, p.product_name, c.category_name
+                    ORDER BY total_value DESC, import_value DESC";
+        $resProd = pg_query_params($this->conn, $sqlProd, [$fromTs, $toTs]);
+
+        // 5. Xếp hạng theo Biến thể
+        $sqlVar = "SELECT
+                       COALESCE(pv.sku, 'N/A') AS sku,
+                       c.category_name AS brand,
+                       p.product_name AS product_name,
+                       pv.color,
+                       pv.size,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity ELSE 0 END), 0) AS import_qty,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'IMPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS import_value,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity ELSE 0 END), 0) AS export_qty,
+                       COALESCE(SUM(CASE WHEN t.transaction_type = 'EXPORT' THEN t.quantity * COALESCE(pv.import_price, 0) ELSE 0 END), 0) AS export_value,
+                       COALESCE(SUM(t.quantity * COALESCE(pv.import_price, 0)), 0) AS total_value
+                   FROM transactions t
+                   JOIN product_variants pv ON t.variant_id = pv.variant_id
+                   JOIN products p ON pv.product_id = p.product_id
+                   JOIN categories c ON p.category_id = c.category_id
+                   WHERE t.created_at BETWEEN $1 AND $2
+                   GROUP BY pv.variant_id, pv.sku, c.category_name, p.product_name, pv.color, pv.size
+                   ORDER BY total_value DESC, import_value DESC";
+        $resVar = pg_query_params($this->conn, $sqlVar, [$fromTs, $toTs]);
+
+        return [
+            'total_suppliers'  => (int)($supCntRow['total_suppliers'] ?? 0),
+            'active_suppliers' => (int)($supCntRow['active_suppliers'] ?? 0),
+            'by_supplier'      => $resSup ? (pg_fetch_all($resSup) ?: []) : [],
+            'by_brand'         => $resBrand ? (pg_fetch_all($resBrand) ?: []) : [],
+            'by_product'       => $resProd ? (pg_fetch_all($resProd) ?: []) : [],
+            'by_variant'       => $resVar ? (pg_fetch_all($resVar) ?: []) : [],
+        ];
+    }
 }

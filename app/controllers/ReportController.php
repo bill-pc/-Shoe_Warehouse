@@ -372,7 +372,23 @@ class ReportController
             $sheet2->setCellValue('G' . $rowIdx, (int)$item['month_import']);
             $sheet2->setCellValue('H' . $rowIdx, (int)$item['month_export']);
             $sheet2->setCellValue('I' . $rowIdx, (int)$item['total_quantity']);
-            $sheet2->setCellValue('J' . $rowIdx, $item['storage_locations']);
+            // Gom tối đa 5 vị trí trên 1 hàng, nhiều hơn 5 sẽ tự xuống hàng
+            $rawLocs = trim((string)($item['storage_locations'] ?? ''));
+            $formattedLocs = $rawLocs;
+            $locLines = 1;
+            if ($rawLocs !== '' && $rawLocs !== 'Chưa xếp kệ') {
+                $parts = array_values(array_filter(array_map('trim', explode(',', $rawLocs)), fn($v) => $v !== ''));
+                if (count($parts) > 5) {
+                    $chunks = array_chunk($parts, 5);
+                    $formattedLocs = implode("\n", array_map(fn($ch) => implode(', ', $ch), $chunks));
+                    $locLines = count($chunks);
+                }
+            }
+            $sheet2->setCellValue('J' . $rowIdx, $formattedLocs);
+            $sheet2->getStyle('J' . $rowIdx)->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_CENTER);
+            if ($locLines > 1) {
+                $sheet2->getRowDimension($rowIdx)->setRowHeight(max(22, $locLines * 18));
+            }
             $sheet2->setCellValue('K' . $rowIdx, $statusLabel);
 
             if (isset($statusStyles[$statusCode])) {
@@ -396,7 +412,12 @@ class ReportController
         }
 
         foreach (range('A', 'K') as $col) {
-            $sheet2->getColumnDimension($col)->setAutoSize(true);
+            if ($col === 'J') {
+                $sheet2->getColumnDimension('J')->setAutoSize(false);
+                $sheet2->getColumnDimension('J')->setWidth(48);
+            } else {
+                $sheet2->getColumnDimension($col)->setAutoSize(true);
+            }
         }
 
         // ==========================================
@@ -943,6 +964,8 @@ class ReportController
         $finStats = $this->reportModel->getFinancialStats($finStart, $finEnd);
         $supStats = $this->reportModel->getSupplierImportStats($finStart, $finEnd);
 
+        $rankingStats = $this->reportModel->getValueRankingStats($finStart, $finEnd);
+
         $sheet7 = $spreadsheet->createSheet();
         $sheet7->setTitle('Tai_chinh_NCC');
         $sheet7->setCellValue('A1', 'BÁO CÁO TÀI CHÍNH KHO & NHẬP HÀNG THEO NHÀ CUNG CẤP');
@@ -951,24 +974,42 @@ class ReportController
         $sheet7->setCellValue('A2', 'Kỳ báo cáo: ' . date('d/m/Y', strtotime($finStart)) . ' - ' . date('d/m/Y', strtotime($finEnd)));
         $sheet7->mergeCells('A2:F2');
 
-        $sheet7->setCellValue('A4', 'Chỉ tiêu tài chính');
-        $sheet7->setCellValue('B4', 'Giá trị (VNĐ)');
-        $sheet7->getStyle('A4:B4')->applyFromArray($headerStyle);
-        $sheet7->setCellValue('A5', 'Tổng giá trị tồn kho hiện tại')->setCellValue('B5', (float)$finStats['total_stock_value']);
-        $sheet7->setCellValue('A6', 'Tổng giá trị nhập kho trong kỳ')->setCellValue('B6', (float)$finStats['period_import_value']);
-        $sheet7->setCellValue('A7', 'Tổng giá trị xuất kho (giá vốn) trong kỳ')->setCellValue('B7', (float)$finStats['period_export_value']);
-        $sheet7->getStyle('A5:B7')->applyFromArray($borderStyle);
-        $sheet7->getStyle('B5:B7')->getNumberFormat()->setFormatCode('#,##0');
+        // Merge A:C cho nhãn chỉ tiêu để không kéo giãn cột A (STT) của bảng bên dưới
+        $sheet7->setCellValue('A4', 'Chỉ tiêu tài chính & Nhà cung cấp');
+        $sheet7->mergeCells('A4:C4');
+        $sheet7->setCellValue('D4', 'Giá trị');
+        $sheet7->mergeCells('D4:F4');
+        $sheet7->getStyle('A4:F4')->applyFromArray($headerStyle);
 
-        $sheet7->setCellValue('A9', 'STT');
-        $sheet7->setCellValue('B9', 'Nhà cung cấp');
-        $sheet7->setCellValue('C9', 'Số biên bản nhập');
-        $sheet7->setCellValue('D9', 'SL yêu cầu');
-        $sheet7->setCellValue('E9', 'SL thực nhập');
-        $sheet7->setCellValue('F9', 'Tổng giá trị nhập (VNĐ)');
-        $sheet7->getStyle('A9:F9')->applyFromArray($headerStyle);
+        $kpi7Rows = [
+            ['Tổng số nhà cung cấp hiện tại', $rankingStats['total_suppliers'] . ' NCC (' . $rankingStats['active_suppliers'] . ' đang hoạt động)', null],
+            ['Tổng giá trị tồn kho hiện tại (VNĐ)', (float)$finStats['total_stock_value'], '#,##0'],
+            ['Tổng giá trị nhập kho trong kỳ (VNĐ)', (float)$finStats['period_import_value'], '#,##0'],
+            ['Tổng giá trị xuất kho (giá vốn) trong kỳ (VNĐ)', (float)$finStats['period_export_value'], '#,##0'],
+        ];
+        $kRow = 5;
+        foreach ($kpi7Rows as [$lbl, $val, $fmt]) {
+            $sheet7->setCellValue('A' . $kRow, $lbl);
+            $sheet7->mergeCells("A{$kRow}:C{$kRow}");
+            $sheet7->setCellValue('D' . $kRow, $val);
+            $sheet7->mergeCells("D{$kRow}:F{$kRow}");
+            if ($fmt) {
+                $sheet7->getStyle("D{$kRow}")->getNumberFormat()->setFormatCode($fmt);
+            }
+            $sheet7->getStyle("D{$kRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $kRow++;
+        }
+        $sheet7->getStyle('A5:F8')->applyFromArray($borderStyle);
 
-        $sRow = 10;
+        $sheet7->setCellValue('A10', 'STT');
+        $sheet7->setCellValue('B10', 'Nhà cung cấp');
+        $sheet7->setCellValue('C10', 'Số biên bản nhập');
+        $sheet7->setCellValue('D10', 'SL yêu cầu');
+        $sheet7->setCellValue('E10', 'SL thực nhập');
+        $sheet7->setCellValue('F10', 'Tổng giá trị nhập (VNĐ)');
+        $sheet7->getStyle('A10:F10')->applyFromArray($headerStyle);
+
+        $sRow = 11;
         $sumExp = 0; $sumAct = 0; $sumVal = 0;
         foreach ($supStats as $idx => $s) {
             $sumExp += (int)$s['total_expected'];
@@ -987,10 +1028,107 @@ class ReportController
         $sheet7->setCellValue('E' . $sRow, $sumAct);
         $sheet7->setCellValue('F' . $sRow, $sumVal);
         $sheet7->getStyle('A' . $sRow . ':F' . $sRow)->getFont()->setBold(true);
-        $sheet7->getStyle('A10:F' . $sRow)->applyFromArray($borderStyle);
-        $sheet7->getStyle('F10:F' . $sRow)->getNumberFormat()->setFormatCode('#,##0');
-        foreach (range('A', 'F') as $col) {
+        $sheet7->getStyle('A11:F' . $sRow)->applyFromArray($borderStyle);
+        $sheet7->getStyle('A11:A' . $sRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet7->getStyle('C11:F' . $sRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet7->getStyle('F11:F' . $sRow)->getNumberFormat()->setFormatCode('#,##0');
+
+        // Cố định cột STT gọn gàng, các cột còn lại fit theo nội dung
+        $sheet7->getColumnDimension('A')->setAutoSize(false)->setWidth(8);
+        $sheet7->getColumnDimension('B')->setAutoSize(false)->setWidth(32);
+        foreach (['C', 'D', 'E', 'F'] as $col) {
             $sheet7->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // ==========================================
+        // SHEET 8: Xếp hạng giá trị Nhập / Xuất (Lớn -> Bé)
+        // ==========================================
+        $sheet8 = $spreadsheet->createSheet();
+        $sheet8->setTitle('Xếp hạng giá trị');
+        $sheet8->setCellValue('A1', 'XẾP HẠNG GIÁ TRỊ NHẬP / XUẤT TỪ LỚN ĐẾN BÉ (NCC - HÃNG - SẢN PHẨM - BIẾN THỂ)');
+        $sheet8->mergeCells('A1:H1');
+        $sheet8->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+        $sheet8->setCellValue('A2', 'Kỳ báo cáo: ' . date('d/m/Y', strtotime($finStart)) . ' - ' . date('d/m/Y', strtotime($finEnd))
+            . '  |  Tổng NCC hiện tại: ' . $rankingStats['total_suppliers'] . ' (' . $rankingStats['active_suppliers'] . ' hoạt động)');
+        $sheet8->mergeCells('A2:H2');
+
+        $r8 = 4;
+        $renderRankBlock = function (string $title, array $headers, array $rows, callable $mapper) use ($sheet8, &$r8, $headerStyle, $borderStyle) {
+            $colCount = count($headers);
+            $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colCount);
+            $sheet8->setCellValue('A' . $r8, $title);
+            $sheet8->mergeCells("A{$r8}:{$lastCol}{$r8}");
+            $sheet8->getStyle("A{$r8}")->getFont()->setBold(true)->setSize(11);
+            $r8++;
+
+            foreach ($headers as $ci => $h) {
+                $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci + 1);
+                $sheet8->setCellValue($colL . $r8, $h);
+            }
+            $sheet8->getStyle("A{$r8}:{$lastCol}{$r8}")->applyFromArray($headerStyle);
+            $sheet8->getRowDimension($r8)->setRowHeight(24);
+            $r8++;
+
+            $dataStart = $r8;
+            if (empty($rows)) {
+                $sheet8->setCellValue('A' . $r8, 'Không có dữ liệu phát sinh trong kỳ.');
+                $sheet8->mergeCells("A{$r8}:{$lastCol}{$r8}");
+                $sheet8->getStyle("A{$r8}:{$lastCol}{$r8}")->applyFromArray($borderStyle);
+                $r8 += 2;
+                return;
+            }
+            foreach ($rows as $idx => $row) {
+                $vals = $mapper($idx + 1, $row);
+                foreach ($vals as $ci => $v) {
+                    $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci + 1);
+                    $sheet8->setCellValue($colL . $r8, $v);
+                }
+                $r8++;
+            }
+            $dataEnd = $r8 - 1;
+            $sheet8->getStyle("A{$dataStart}:{$lastCol}{$dataEnd}")->applyFromArray($borderStyle);
+            $sheet8->getStyle("A{$dataStart}:A{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            // 5 cột cuối luôn là: SL Nhập, Giá trị Nhập, SL Xuất, Giá trị Xuất, Tổng giá trị
+            for ($k = $colCount - 4; $k <= $colCount; $k++) {
+                $colL = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($k);
+                $sheet8->getStyle("{$colL}{$dataStart}:{$colL}{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sheet8->getStyle("{$colL}{$dataStart}:{$colL}{$dataEnd}")->getNumberFormat()->setFormatCode('#,##0');
+            }
+            $r8 += 2;
+        };
+
+        $renderRankBlock(
+            '1. XẾP HẠNG NHÀ CUNG CẤP THEO GIÁ TRỊ NHẬP / XUẤT',
+            ['STT', 'Nhà cung cấp', 'SL nhập', 'Giá trị nhập (VNĐ)', 'SL xuất', 'Giá trị xuất (VNĐ)', 'Tổng giá trị (VNĐ)'],
+            $rankingStats['by_supplier'],
+            fn($stt, $x) => [$stt, $x['name'], (int)$x['import_qty'], (float)$x['import_value'], (int)$x['export_qty'], (float)$x['export_value'], (float)$x['total_value']]
+        );
+
+        $renderRankBlock(
+            '2. XẾP HẠNG HÃNG (DANH MỤC) THEO GIÁ TRỊ NHẬP / XUẤT',
+            ['STT', 'Hãng / Danh mục', 'SL nhập', 'Giá trị nhập (VNĐ)', 'SL xuất', 'Giá trị xuất (VNĐ)', 'Tổng giá trị (VNĐ)'],
+            $rankingStats['by_brand'],
+            fn($stt, $x) => [$stt, $x['name'], (int)$x['import_qty'], (float)$x['import_value'], (int)$x['export_qty'], (float)$x['export_value'], (float)$x['total_value']]
+        );
+
+        $renderRankBlock(
+            '3. XẾP HẠNG SẢN PHẨM THEO GIÁ TRỊ NHẬP / XUẤT',
+            ['STT', 'Tên sản phẩm', 'Hãng', 'SL nhập', 'Giá trị nhập (VNĐ)', 'SL xuất', 'Giá trị xuất (VNĐ)', 'Tổng giá trị (VNĐ)'],
+            $rankingStats['by_product'],
+            fn($stt, $x) => [$stt, $x['name'], $x['brand'], (int)$x['import_qty'], (float)$x['import_value'], (int)$x['export_qty'], (float)$x['export_value'], (float)$x['total_value']]
+        );
+
+        $renderRankBlock(
+            '4. XẾP HẠNG BIẾN THỂ THEO GIÁ TRỊ NHẬP / XUẤT',
+            ['STT', 'SKU - Biến thể (Màu / Size)', 'Sản phẩm (Hãng)', 'SL nhập', 'Giá trị nhập (VNĐ)', 'SL xuất', 'Giá trị xuất (VNĐ)', 'Tổng giá trị (VNĐ)'],
+            $rankingStats['by_variant'],
+            fn($stt, $x) => [$stt, $x['sku'] . ' (' . $x['color'] . ' - Sz ' . $x['size'] . ')', $x['product_name'] . ' (' . $x['brand'] . ')', (int)$x['import_qty'], (float)$x['import_value'], (int)$x['export_qty'], (float)$x['export_value'], (float)$x['total_value']]
+        );
+
+        // Fit độ rộng cột gọn gàng (cột A = STT luôn nhỏ gọn)
+        $sheet8Widths = ['A' => 8, 'B' => 34, 'C' => 28, 'D' => 14, 'E' => 20, 'F' => 14, 'G' => 20, 'H' => 22];
+        foreach ($sheet8Widths as $col => $w) {
+            $sheet8->getColumnDimension($col)->setAutoSize(false)->setWidth($w);
         }
 
         // Đặt active sheet về sheet 1 khi mở file
