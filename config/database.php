@@ -1,5 +1,6 @@
 <?php
 // config/database.php
+date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 function getConnection() {
     // 1. Ưu tiên biến môi trường DATABASE_URL khi chạy trên Render (Internal Database URL)
@@ -35,6 +36,9 @@ function getConnection() {
         error_log("PostgreSQL connection failed.");
         die("Kết nối PostgreSQL thất bại!");
     }
+
+    // Đồng bộ múi giờ Việt Nam (UTC+7) cho toàn bộ session PostgreSQL trên Render
+    @pg_query($connection, "SET TIME ZONE 'Asia/Ho_Chi_Minh'");
 
     // 3. Khởi tạo Session nếu chưa có
     if (session_status() === PHP_SESSION_NONE) {

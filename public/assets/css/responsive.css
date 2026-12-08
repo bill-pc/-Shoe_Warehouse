@@ -160,8 +160,10 @@
         overflow-x: hidden;
     }
 
-    /* Topbar gọn gàng, tự xuống dòng hợp lý */
+    /* Topbar gọn gàng, tự xuống dòng hợp lý; đảm bảo dropdown user nổi lên trên thanh tìm kiếm */
     .topbar {
+        position: relative;
+        z-index: 1030;
         flex-wrap: wrap !important;
         gap: 10px !important;
         padding: 10px 12px !important;
@@ -172,6 +174,7 @@
         order: 3;
         flex: 1 1 100% !important;
         margin-right: 0 !important;
+        z-index: 1020 !important;
     }
 
     .topbar .search-box #mainSearch,
@@ -181,9 +184,20 @@
     }
 
     .topbar .user-info {
+        position: relative;
+        z-index: 1060 !important;
         margin-left: auto;
         flex-wrap: wrap;
         gap: 6px;
+    }
+
+    .topbar .user-info .dropdown {
+        position: relative;
+        z-index: 1065 !important;
+    }
+
+    .topbar .user-info .dropdown-menu {
+        z-index: 1075 !important;
     }
 
     .topbar .user-info .btn {
