@@ -195,8 +195,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td>${diffHtml}</td>
                         <td class="text-end small">${unitPrice.toLocaleString('vi-VN')} đ</td>
                         <td class="text-end fw-bold text-warning">${lineTotal.toLocaleString('vi-VN')} đ</td>
-                        <td>
-                            <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
+                        <td style="white-space: nowrap; min-width: 130px;">
+                            <div style="white-space: nowrap; line-height: 1.4;">
                                 ${locationHtml}
                             </div>
                         </td>
