@@ -163,7 +163,8 @@ $allCategories = $cModel->getAll();
     const categoriesList = <?= json_encode($allCategories) ?>;
     window.QR_BASE_URL = "<?= (require __DIR__ . '/../../../config/QRconfig.php')['BASE_URL'] ?>";
     const QR_BASE_URL = window.QR_BASE_URL;
-    const PUSHER_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/pusherconfig.php') ?>;
+    <?php $__pCfg = require __DIR__ . '/../../../config/pusherconfig.php'; ?>
+    const PUSHER_CONFIG = <?= json_encode(['key' => $__pCfg['key'] ?? '', 'cluster' => $__pCfg['cluster'] ?? 'ap1']) ?>;
     const STOCK_CONFIG = <?= json_encode(require __DIR__ . '/../../../config/stockconfig.php') ?>;
 </script>
 

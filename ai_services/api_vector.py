@@ -1,106 +1,161 @@
-from flask import Flask, request, jsonify
-from sentence_transformers import SentenceTransformer
-from PIL import Image
+import io
+import logging
 import os
 import warnings
-import logging
-from rembg import remove, new_session
 
-# CHẶN TẤT CẢ CÁC DÒNG THÔNG BÁO RÁC ĐỂ TRẢ VỀ JSON SẠCH
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
+from flask import Flask, jsonify, request
+from PIL import Image
+from rembg import new_session, remove
+from sentence_transformers import SentenceTransformer
+
+# Chặn log rác từ thư viện
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 warnings.filterwarnings("ignore")
 logging.getLogger("transformers").setLevel(logging.ERROR)
 logging.getLogger("sentence_transformers").setLevel(logging.ERROR)
 
-# Cấu hình đường dẫn tương đối theo thư mục hiện tại (tương thích cả Windows Local và Linux/Render)
-MODEL_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models')
-os.environ['SENTENCE_TRANSFORMERS_HOME'] = MODEL_CACHE_DIR
-os.environ['HUGGINGFACE_HUB_CACHE'] = MODEL_CACHE_DIR
+# Tự động dùng thư mục models cạnh file hiện tại (không hardcode ổ đĩa)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_MODELS_DIR = os.path.join(BASE_DIR, 'models')
+os.makedirs(LOCAL_MODELS_DIR, exist_ok=True)
+os.environ['SENTENCE_TRANSFORMERS_HOME'] = LOCAL_MODELS_DIR
+os.environ['HUGGINGFACE_HUB_CACHE'] = LOCAL_MODELS_DIR
+
+AI_API_KEY = os.environ.get('AI_API_KEY', '').strip()
+AI_HOST = os.environ.get('AI_HOST', '0.0.0.0')
+AI_PORT = int(os.environ.get('AI_PORT', '5000'))
+MAX_UPLOAD_MB = 10
+ALLOWED_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.jfif', '.bmp'}
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
 
-# 1. Nạp model CLIP (ViT-B-16 siêu nét, chia 196 patch)
+# 1. Nạp model CLIP ViT-B/16 (512 chiều)
 print("--- AI ENGINE STARTING (clip-ViT-B-16) ---")
 model = SentenceTransformer('clip-ViT-B-16')
 
-# 2. Khởi tạo và WARM UP model rembg (u2net)
+# 2. Khởi tạo và WARM-UP model rembg (u2net)
 print("--- LOADING & WARMING UP REMBG SESSION ---")
 rembg_session = new_session("u2net")
-# Chạy thử 1 pixel ảo để model tải xong hoàn toàn vào RAM trước khi bật server
 try:
     dummy_img = Image.new("RGB", (16, 16), (255, 255, 255))
     remove(dummy_img, session=rembg_session)
-    print("✅ Rembg da khoi dong va nạp vao RAM thanh cong!")
+    model.encode(dummy_img)
+    print("OK: RemBG & CLIP da khoi dong va warm-up thanh cong!")
 except Exception as e:
-    print(f"⚠️ Chu y rembg: {e}")
+    print(f"WARN warm-up: {e}")
 
-print("--- AI ENGINE READY (CLIP + REMBG) ---")
+print(f"--- AI ENGINE READY ON {AI_HOST}:{AI_PORT} (API_KEY={'ENABLED' if AI_API_KEY else 'DISABLED'}) ---")
 
-def clean_and_remove_background(image_path):
-    """
-    1. Mở ảnh gốc
-    2. Tối ưu kích thước (nếu ảnh chụp quá to 3000-4000px)
-    3. Tách nền bằng rembg
-    4. Ghép vào nền trắng tinh (#FFFFFF)
-    5. Ghi đè ảnh sạch lên đĩa và trả về đối tượng PIL Image
-    """
+
+def _check_api_key():
+    """Xác thực X-API-Key nếu biến môi trường AI_API_KEY được thiết lập."""
+    if not AI_API_KEY:
+        return True
+    provided = request.headers.get('X-API-Key', '').strip()
+    return provided == AI_API_KEY
+
+
+def _remove_bg_pil(raw_img: Image.Image) -> Image.Image:
+    """Resize tối đa 1024px -> tách nền RemBG -> ghép lên nền trắng RGB."""
+    MAX_DIM = 1024
+    if raw_img.width > MAX_DIM or raw_img.height > MAX_DIM:
+        raw_img.thumbnail((MAX_DIM, MAX_DIM), Image.Resampling.LANCZOS)
+
+    rgba = raw_img.convert("RGBA")
+    nobg = remove(rgba, session=rembg_session)
+    white_bg = Image.new("RGB", nobg.size, (255, 255, 255))
+    white_bg.paste(nobg, mask=nobg.split()[3])
+    return white_bg
+
+
+def clean_and_remove_background_from_path(image_path: str) -> Image.Image:
+    """Chế độ local XAMPP: mở ảnh từ đĩa, tách nền và ghi đè ảnh sạch."""
     try:
         raw_img = Image.open(image_path)
-        
-        # Nếu ảnh chụp quá lớn, thu nhỏ về tối đa 1024px để rembg chạy siêu nhanh (1-2s thay vì 20s)
-        MAX_DIM = 1024
-        if raw_img.width > MAX_DIM or raw_img.height > MAX_DIM:
-            raw_img.thumbnail((MAX_DIM, MAX_DIM), Image.Resampling.LANCZOS)
-
-        raw_img = raw_img.convert("RGBA")
-        
-        # Tách nền bằng rembg
-        nobg = remove(raw_img, session=rembg_session)
-        
-        # Ghép lên canvas trắng tinh khiết
-        white_bg = Image.new("RGB", nobg.size, (255, 255, 255))
-        white_bg.paste(nobg, mask=nobg.split()[3])
-        
-        # Ghi đè ảnh sạch lên đĩa để cả Web và Kho đều dùng ảnh đẹp
+        white_bg = _remove_bg_pil(raw_img)
         ext = os.path.splitext(image_path)[1].lower()
         if ext == '.png':
             white_bg.save(image_path, "PNG")
         else:
             white_bg.save(image_path, "JPEG", quality=95)
-            
         return white_bg
     except Exception as e:
-        print(f"⚠️ Cảnh báo rembg lỗi ({str(e)}), dùng ảnh gốc thay thế.")
+        print(f"WARN rembg loi ({e}), dung anh goc thay the.")
         return Image.open(image_path).convert("RGB")
+
+
+def clean_and_remove_background_from_bytes(image_bytes: bytes) -> Image.Image:
+    """Chế độ remote (Render -> ngrok -> Laptop): xử lý hoàn toàn trong RAM."""
+    try:
+        raw_img = Image.open(io.BytesIO(image_bytes))
+        return _remove_bg_pil(raw_img)
+    except Exception as e:
+        print(f"WARN rembg loi ({e}), dung anh goc thay the.")
+        return Image.open(io.BytesIO(image_bytes)).convert("RGB")
+
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    return jsonify({
+        "status": "ok",
+        "model": "clip-ViT-B-16",
+        "embedding_dimension": 512,
+        "rembg": "u2net",
+        "api_key_required": bool(AI_API_KEY),
+    })
+
 
 @app.route('/scan', methods=['POST'])
 def scan_image():
-    data = request.get_json()
-    if not data or 'image_path' not in data:
-        return jsonify({"status": "error", "message": "No image path"}), 400
-        
-    image_path = data['image_path']
-    if not os.path.exists(image_path):
-        return jsonify({"status": "error", "message": "File not found"}), 404
+    if not _check_api_key():
+        return jsonify({"status": "error", "message": "Unauthorized: Invalid API Key"}), 401
 
     try:
-        # Xóa nền bằng rembg và ghép nền trắng trước khi trích xuất vector
-        clean_img = clean_and_remove_background(image_path)
-        
-        # Trích xuất vector từ ảnh đã sạch nền
-        vector = model.encode(clean_img).tolist()
-        file_name = os.path.basename(image_path)
+        # Chế độ 1: Nhận file ảnh trực tiếp qua multipart/form-data (từ Render qua ngrok)
+        if 'image' in request.files:
+            file = request.files['image']
+            if not file or not file.filename:
+                return jsonify({"status": "error", "message": "Empty image file"}), 400
 
-        # CHỈ TRẢ VỀ JSON SẠCH 100%
+            ext = os.path.splitext(file.filename)[1].lower()
+            if ext and ext not in ALLOWED_EXTS:
+                return jsonify({"status": "error", "message": "Unsupported image format"}), 400
+
+            image_bytes = file.read()
+            if not image_bytes:
+                return jsonify({"status": "error", "message": "Empty image payload"}), 400
+
+            clean_img = clean_and_remove_background_from_bytes(image_bytes)
+            vector = model.encode(clean_img).tolist()
+            return jsonify({
+                "status": "success",
+                "vector": vector,
+                "embedding_dimension": len(vector),
+                "temp_image": os.path.basename(file.filename),
+            })
+
+        # Chế độ 2: Nhận JSON image_path (tương thích ngược cho local XAMPP)
+        data = request.get_json(silent=True)
+        if not data or 'image_path' not in data:
+            return jsonify({"status": "error", "message": "No image or image_path provided"}), 400
+
+        image_path = data['image_path']
+        if not os.path.exists(image_path):
+            return jsonify({"status": "error", "message": "File not found"}), 404
+
+        clean_img = clean_and_remove_background_from_path(image_path)
+        vector = model.encode(clean_img).tolist()
         return jsonify({
-            "status": "success", 
+            "status": "success",
             "vector": vector,
-            "temp_image": file_name
+            "embedding_dimension": len(vector),
+            "temp_image": os.path.basename(image_path),
         })
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+        print(f"ERROR /scan: {e}")
+        return jsonify({"status": "error", "message": "AI processing failed"}), 500
+
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
-    host = os.environ.get('FLASK_HOST', '127.0.0.1')
-    app.run(host=host, port=port, debug=False)
+    app.run(host=AI_HOST, port=AI_PORT, debug=False)
