@@ -132,6 +132,24 @@ class UploadHelper
 
         @chmod($targetPath, 0644);
 
+        // Nếu Cloudinary đã cấu hình -> đẩy chứng từ lên Cloudinary để lưu trữ bền vững trên Render
+        require_once __DIR__ . '/../services/CloudinaryService.php';
+        $cloud = new CloudinaryService();
+        if ($cloud->isConfigured()) {
+            $cloudRes = $cloud->uploadFile($targetPath, 'shoe_warehouse/documents', 'auto');
+            @unlink($targetPath);
+            if (($cloudRes['status'] ?? '') !== 'success') {
+                return ['error' => 'Không thể lưu file chứng từ lên hệ thống lưu trữ đám mây.'];
+            }
+            return [
+                'file_name'      => $origName,
+                'file_path'      => $cloudRes['secure_url'],
+                'abs_path'       => '',
+                'cloud_public_id'=> $cloudRes['public_id'] ?? '',
+                'cloud_res_type' => $cloudRes['resource_type'] ?? 'auto',
+            ];
+        }
+
         return [
             'file_name' => $origName,
             'file_path' => 'uploads/' . ($cleanSubDir !== '' ? $cleanSubDir . '/' : '') . $safeFileName,
@@ -144,12 +162,19 @@ class UploadHelper
      */
     public static function deleteOrphanFile(?array $uploaded): void
     {
-        if (!is_array($uploaded) || empty($uploaded['abs_path'])) {
+        if (!is_array($uploaded)) {
             return;
         }
-        $absPath = (string)$uploaded['abs_path'];
-        if (is_file($absPath)) {
-            @unlink($absPath);
+        if (!empty($uploaded['cloud_public_id'])) {
+            require_once __DIR__ . '/../services/CloudinaryService.php';
+            $cloud = new CloudinaryService();
+            $cloud->deleteByPublicId((string)$uploaded['cloud_public_id'], (string)($uploaded['cloud_res_type'] ?? 'image'));
+        }
+        if (!empty($uploaded['abs_path'])) {
+            $absPath = (string)$uploaded['abs_path'];
+            if (is_file($absPath)) {
+                @unlink($absPath);
+            }
         }
     }
 

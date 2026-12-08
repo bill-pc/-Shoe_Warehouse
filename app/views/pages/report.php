@@ -534,10 +534,10 @@ $summary_data = $summary_data ?? [];
                             data-stock="<?= (int)$var['stock'] ?>">
                             <td class="text-center">
                                 <?php
-                                $rawImg = trim((string)($var['product_image'] ?? ''));
-                                $imgFile = $rawImg !== '' ? basename(str_replace('\\', '/', $rawImg)) : 'default_shoe.png';
+                                require_once __DIR__ . '/../../helpers/ImageHelper.php';
+                                $repImgSrc = resolveAssetUrl($var['product_image'] ?? '', 'assets/img_product/', 'default_shoe.png');
                                 ?>
-                                <img src="assets/img_product/<?= htmlspecialchars(rawurlencode($imgFile)) ?>"
+                                <img src="<?= htmlspecialchars($repImgSrc) ?>"
                                      alt="<?= htmlspecialchars($var['product_name']) ?>"
                                      class="rounded border bg-white"
                                      style="width: 48px; height: 48px; object-fit: contain;"

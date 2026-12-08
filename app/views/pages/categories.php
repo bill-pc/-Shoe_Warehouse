@@ -71,8 +71,8 @@
                         <?php endif; ?>
 
                         <?php
-                        $logoFileName = !empty($cat['logo']) ? $cat['logo'] : 'default_brand.png';
-                        $logoPath = "assets/img_logo/" . $logoFileName;
+                        require_once __DIR__ . '/../../helpers/ImageHelper.php';
+                        $logoPath = resolveAssetUrl($cat['logo'] ?? '', 'assets/img_logo/', 'default_brand.png');
                         ?>
                         <img src="<?= $logoPath ?>"
                             alt="<?= htmlspecialchars($cat['category_name']) ?>"

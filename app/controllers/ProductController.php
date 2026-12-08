@@ -202,9 +202,28 @@ class ProductController
                 }
                 $vectorArray = $aiResponse['vector'];
 
+                // 2b. Upload ảnh gốc lên Cloudinary nếu đã cấu hình (bền vững trên Render)
+                $storedImageValue = $imageName;
+                $uploadedPublicId = null;
+                require_once __DIR__ . '/../services/CloudinaryService.php';
+                $cloud = new CloudinaryService();
+                if ($cloud->isConfigured()) {
+                    $cloudRes = $cloud->uploadFile($targetPath, 'shoe_warehouse/products', 'image');
+                    if (($cloudRes['status'] ?? '') !== 'success') {
+                        if (file_exists($targetPath)) unlink($targetPath);
+                        throw new Exception($cloudRes['message'] ?? 'Lỗi tải ảnh sản phẩm lên Cloudinary.');
+                    }
+                    $storedImageValue = $cloudRes['secure_url'];
+                    $uploadedPublicId = $cloudRes['public_id'] ?? null;
+                    if (file_exists($targetPath)) @unlink($targetPath);
+                }
+
                 // 3. TẠO SẢN PHẨM MẸ VÀ LƯU VECTOR VÀO DATABASE
-                $productId = $this->productModel->create($product_name, $category_id, $imageName, $userId);
-                if (!$productId) throw new Exception("Lỗi khi ghi dữ liệu sản phẩm!");
+                $productId = $this->productModel->create($product_name, $category_id, $storedImageValue, $userId);
+                if (!$productId) {
+                    if ($uploadedPublicId) $cloud->deleteByPublicId($uploadedPublicId, 'image');
+                    throw new Exception("Lỗi khi ghi dữ liệu sản phẩm!");
+                }
 
                 // Cập nhật ADN hình ảnh vào cột image_embedding
                 $this->productModel->updateImageEmbedding($productId, $vectorArray);
@@ -281,11 +300,34 @@ class ProductController
                 }
                 $vectorArray = $aiResponse['vector'];
 
-                // 3. Cập nhật tên ảnh mới vào bảng products
+                // 2b. Upload ảnh mới lên Cloudinary nếu đã cấu hình
+                $storedImageValue = $imageName;
+                $uploadedPublicId = null;
+                require_once __DIR__ . '/../services/CloudinaryService.php';
+                $cloud = new CloudinaryService();
+                if ($cloud->isConfigured()) {
+                    $cloudRes = $cloud->uploadFile($targetPath, 'shoe_warehouse/products', 'image');
+                    if (($cloudRes['status'] ?? '') !== 'success') {
+                        if (file_exists($targetPath)) unlink($targetPath);
+                        throw new Exception($cloudRes['message'] ?? 'Lỗi tải ảnh mới lên Cloudinary.');
+                    }
+                    $storedImageValue = $cloudRes['secure_url'];
+                    $uploadedPublicId = $cloudRes['public_id'] ?? null;
+                    if (file_exists($targetPath)) @unlink($targetPath);
+                }
+
+                // 3. Cập nhật tên/URL ảnh mới vào bảng products
                 $sqlUpdate = "UPDATE products SET product_image = $1 WHERE product_id = $2";
-                $resUpdate = pg_query_params($db, $sqlUpdate, [$imageName, $product_id]);
+                $resUpdate = pg_query_params($db, $sqlUpdate, [$storedImageValue, $product_id]);
                 if (!$resUpdate) {
+                    if ($uploadedPublicId) $cloud->deleteByPublicId($uploadedPublicId, 'image');
                     throw new Exception("Lỗi cập nhật ảnh sản phẩm vào Database!");
+                }
+                if ($cloud->isConfigured() && !empty($oldImage)) {
+                    $oldPid = CloudinaryService::extractPublicIdFromUrl($oldImage);
+                    if ($oldPid) {
+                        $cloud->deleteByPublicId($oldPid, 'image');
+                    }
                 }
 
                 // 4. Cập nhật Vector mới vào cột image_embedding

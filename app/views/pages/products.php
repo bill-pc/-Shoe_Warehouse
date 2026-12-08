@@ -86,8 +86,8 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                             <?php endif; ?>
 
                             <?php
-                            $imageFile = !empty($pro['product_image']) ? $pro['product_image'] : 'default_shoe.png';
-                            $imagePath = "assets/img_product/" . $imageFile;
+                            require_once __DIR__ . '/../../helpers/ImageHelper.php';
+                            $imagePath = resolveAssetUrl($pro['product_image'] ?? '', 'assets/img_product/', 'default_shoe.png');
                             ?>
 
                             <img src="<?= $imagePath ?>"

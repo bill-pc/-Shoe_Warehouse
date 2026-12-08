@@ -59,8 +59,20 @@ class CategoryController
                     $target_path = "assets/img_logo/" . $new_logo_name;
 
                     if (move_uploaded_file($file_tmp, $target_path)) {
-                        // Nếu upload thành công, cập nhật lại biến $logo_name để lưu vào DB
-                        $logo_name = $new_logo_name;
+                        require_once __DIR__ . '/../services/CloudinaryService.php';
+                        $cloud = new CloudinaryService();
+                        if ($cloud->isConfigured()) {
+                            $cloudRes = $cloud->uploadFile($target_path, 'shoe_warehouse/logos', 'image');
+                            if (file_exists($target_path)) @unlink($target_path);
+                            if (($cloudRes['status'] ?? '') !== 'success') {
+                                $_SESSION['error'] = $cloudRes['message'] ?? "Lỗi tải logo lên Cloudinary!";
+                                header("Location: index.php?page=categories");
+                                exit;
+                            }
+                            $logo_name = $cloudRes['secure_url'];
+                        } else {
+                            $logo_name = $new_logo_name;
+                        }
                     } else {
                         $_SESSION['error'] = "Không thể lưu file ảnh vào thư mục!";
                         header("Location: index.php?page=categories");
@@ -176,17 +188,39 @@ class CategoryController
                     throw new Exception("Lỗi lưu file logo mới trên máy chủ.");
                 }
 
+                $storedLogo = $new_logo_name;
+                $uploadedLogoPid = null;
+                require_once __DIR__ . '/../services/CloudinaryService.php';
+                $cloud = new CloudinaryService();
+                if ($cloud->isConfigured()) {
+                    $cloudRes = $cloud->uploadFile($target_path, 'shoe_warehouse/logos', 'image');
+                    if (file_exists($target_path)) @unlink($target_path);
+                    if (($cloudRes['status'] ?? '') !== 'success') {
+                        throw new Exception($cloudRes['message'] ?? "Lỗi tải logo mới lên Cloudinary!");
+                    }
+                    $storedLogo = $cloudRes['secure_url'];
+                    $uploadedLogoPid = $cloudRes['public_id'] ?? null;
+                }
+
                 // 2. Cập nhật vào CSDL
-                if ($this->categoryModel->updateLogo($category_id, $new_logo_name)) {
+                if ($this->categoryModel->updateLogo($category_id, $storedLogo)) {
                     // Xóa file ảnh cũ nếu không phải là ảnh mặc định
                     if (!empty($oldLogo) && $oldLogo !== 'default_brand.png' && $oldLogo !== 'default_brand.jpg') {
-                        $oldPath = "assets/img_logo/" . $oldLogo;
-                        if (file_exists($oldPath)) {
-                            unlink($oldPath);
+                        $oldPid = CloudinaryService::extractPublicIdFromUrl($oldLogo);
+                        if ($oldPid && $cloud->isConfigured()) {
+                            $cloud->deleteByPublicId($oldPid, 'image');
+                        } else {
+                            $oldPath = "assets/img_logo/" . $oldLogo;
+                            if (file_exists($oldPath)) {
+                                unlink($oldPath);
+                            }
                         }
                     }
                     $_SESSION['success'] = "Đã cập nhật ảnh đại diện danh mục thành công!";
                 } else {
+                    if ($uploadedLogoPid && $cloud->isConfigured()) {
+                        $cloud->deleteByPublicId($uploadedLogoPid, 'image');
+                    }
                     if (file_exists($target_path)) unlink($target_path);
                     throw new Exception("Lỗi cập nhật ảnh danh mục vào Database!");
                 }
