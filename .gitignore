@@ -1,6 +1,6 @@
 # File: .gitignore
 .env
-
+.env.ai
 # Chặn thư mục chứa bộ não AI 
 ai_services/models/
 
