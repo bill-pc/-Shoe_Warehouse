@@ -46,7 +46,6 @@ $tickets = $tickets ?? [];
                         <tr>
                             <th class="ps-4 py-3">MÃ PHIẾU</th>
                             <th>LOẠI PHIẾU</th>
-                            <th>LÔ HÀNG</th>
                             <th>TRẠNG THÁI</th>
                             <th>NGÀY GIAO</th>
                             <th>NGÀY HOÀN TẤT</th>
@@ -65,7 +64,6 @@ $tickets = $tickets ?? [];
                                             <span class="badge bg-danger bg-opacity-10 text-danger border border-danger fw-bold">Xuất Kho</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-muted fw-bold"><?= htmlspecialchars($t['batch_code']) ?></td>
                                     <td>
                                         <?php
                                         $statusClass = [
@@ -99,7 +97,7 @@ $tickets = $tickets ?? [];
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="7" class="text-center py-5 text-muted">
+                                <td colspan="6" class="text-center py-5 text-muted">
                                     <i class="fas fa-box-open fa-3x mb-3 opacity-50"></i>
                                     <p class="mb-0">Bạn chưa có phiếu kho nào phù hợp với bộ lọc.</p>
                                 </td>
