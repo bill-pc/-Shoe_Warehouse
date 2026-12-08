@@ -25,12 +25,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (infoBox) infoBox.innerHTML = '';
 
             newRow.querySelector('input[type="number"]').value = '';
+            let unitCell = newRow.querySelector('.unit-price-cell');
+            if (unitCell) unitCell.textContent = '0 đ';
+            let lineCell = newRow.querySelector('.line-total-cell');
+            if (lineCell) lineCell.textContent = '0 đ';
 
             // Nối dòng mới vào bảng
             tbody.appendChild(newRow);
 
             // Gắn lại sự kiện cho các dropdown của dòng mới
             attachEvents(newRow);
+            recalculateTicketTotals();
         });
     }
 
@@ -89,7 +94,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            if (!confirm('Bạn có chắc chắn muốn LƯU phiếu này không? Dữ liệu phiếu sẽ không thể chỉnh sửa sau khi lưu.')) {
+            if (!confirm('Bạn có chắc chắn muốn LƯU phiếu này không? Dữ liệu phiếu sẽ không thể chỉnh sửa sau khi Duyệt.')) {
                 e.preventDefault();
             }
         });
@@ -164,12 +169,38 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Tính Đơn giá, Thành tiền từng dòng và Tổng tiền cuối bảng
+    function recalculateTicketTotals() {
+        let grandTotal = 0;
+        document.querySelectorAll('#detailTable tbody tr').forEach(row => {
+            const varSelect = row.querySelector('.variant-select');
+            const qtyInput = row.querySelector('input[name="quantity[]"]');
+            const unitCell = row.querySelector('.unit-price-cell');
+            const lineCell = row.querySelector('.line-total-cell');
+
+            let unitPrice = 0;
+            if (varSelect && varSelect.value && varSelect.selectedIndex >= 0) {
+                const opt = varSelect.options[varSelect.selectedIndex];
+                unitPrice = parseFloat(opt?.dataset?.importPrice || '0') || 0;
+            }
+            const qty = qtyInput ? (parseInt(qtyInput.value, 10) || 0) : 0;
+            const lineTotal = unitPrice * qty;
+            grandTotal += lineTotal;
+
+            if (unitCell) unitCell.textContent = unitPrice.toLocaleString('vi-VN') + ' đ';
+            if (lineCell) lineCell.textContent = lineTotal.toLocaleString('vi-VN') + ' đ';
+        });
+        const grandEl = document.getElementById('detailGrandTotal');
+        if (grandEl) grandEl.textContent = grandTotal.toLocaleString('vi-VN') + ' đ';
+    }
+
     // 3. Xử lý AJAX liên hoàn Dropdowns (Hãng -> Mẫu -> Biến thể)
     function attachEvents(row) {
         // Sự kiện Xóa dòng
         row.querySelector('.btn-remove').addEventListener('click', function () {
             if (document.querySelectorAll('#detailTable tbody tr').length > 1) {
                 row.remove();
+                recalculateTicketTotals();
             } else {
                 alert('Phải có ít nhất 1 dòng sản phẩm trong phiếu!');
             }
@@ -182,13 +213,15 @@ document.addEventListener('DOMContentLoaded', function () {
         let infoBox = row.querySelector('.smart-stock-info');
         let imgPreview = row.querySelector('.img-preview'); // Bắt thẻ ảnh
 
-        // Khi chọn Biến thể hoặc thay đổi số lượng -> cập nhật thông tin cảnh báo/đề xuất
+        // Khi chọn Biến thể hoặc thay đổi số lượng -> cập nhật thông tin cảnh báo/đề xuất + tổng tiền
         varSelect.addEventListener('change', function () {
             updateRowSmartStockInfo(row);
+            recalculateTicketTotals();
         });
         if (qtyInput) {
             qtyInput.addEventListener('input', function () {
                 updateRowSmartStockInfo(row);
+                recalculateTicketTotals();
             });
         }
 
@@ -257,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 opt.dataset.targetStock = v.target_stock !== null && v.target_stock !== undefined ? v.target_stock : '';
                                 opt.dataset.suggestedImport = v.suggested_import !== null && v.suggested_import !== undefined ? v.suggested_import : '';
                                 opt.dataset.hasEnoughData = v.has_enough_data ? '1' : '0';
+                                opt.dataset.importPrice = v.import_price ?? 0;
                                 opt.dataset.label = `${v.color} - Size ${v.size}`;
                                 varSelect.appendChild(opt);
                             });
@@ -284,11 +318,17 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.addEventListener('click', function () {
                 const ticketId = this.getAttribute('data-ticket-id');
                 const ticketCode = this.getAttribute('data-ticket-code');
+                const staffId = this.getAttribute('data-staff-id') || '';
                 const staffName = this.getAttribute('data-staff-name');
+                const ticketNote = this.getAttribute('data-ticket-note') || '';
 
                 document.getElementById('modal_ticket_id').value = ticketId;
                 document.getElementById('modal_ticket_code').value = ticketCode;
                 document.getElementById('modal_current_staff').value = staffName;
+                const newStaffSel = document.getElementById('modal_new_staff_id');
+                if (newStaffSel && staffId) newStaffSel.value = staffId;
+                const noteEl = document.getElementById('modal_ticket_note');
+                if (noteEl) noteEl.value = ticketNote;
             });
         });
     }
@@ -302,10 +342,105 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.addEventListener('click', function () {
                 const ticketId = this.getAttribute('data-ticket-id');
                 const ticketCode = this.getAttribute('data-ticket-code');
+                const ticketStatus = this.getAttribute('data-ticket-status') || '';
+                const ticketOrder = this.getAttribute('data-ticket-order') || '-';
+                const ticketCreated = this.getAttribute('data-ticket-created') || '-';
+                const ticketCompleted = this.getAttribute('data-ticket-completed') || '-';
+                const ticketCreator = this.getAttribute('data-ticket-creator') || '-';
+                const ticketStaff = this.getAttribute('data-ticket-staff') || '-';
+                const ticketNote = this.getAttribute('data-ticket-note') || '-';
 
                 document.getElementById('view_ticket_code').textContent = ticketCode;
+
+                const headerBox = document.getElementById('ticketDetailHeaderInfo');
+                const escH = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                const renderHeader = (info) => {
+                    if (!headerBox) return;
+                    const st = info.status || '-';
+                    let stCls = 'bg-secondary';
+                    if (st === 'Chờ xử lý' || st === 'Chờ duyệt') stCls = 'bg-warning text-dark';
+                    else if (st === 'Đang xử lý' || st === 'Chờ nhập hàng') stCls = 'bg-info text-dark';
+                    else if (st === 'Tạm ngừng' || st === 'Có sai lệch') stCls = 'bg-danger';
+                    else if (st === 'Chờ lập biên bản') stCls = 'bg-primary';
+                    else if (st === 'Đã hoàn thành') stCls = 'bg-success';
+                    const isExpTk = String(info.code || '').toUpperCase().startsWith('PX-');
+                    headerBox.innerHTML = `
+                        <div class="row g-3">
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>Mã phiếu:</strong> <span class="text-warning fw-bold">${escH(info.code)}</span></div>
+                                ${isExpTk ? '' : `<div><strong>Mã đơn hàng:</strong> ${escH(info.order || '-')}</div>`}
+                                <div><strong>${isExpTk ? 'Ngày tạo phiếu xuất:' : 'Ngày tạo phiếu nhập:'}</strong> ${escH(info.created || '-')}</div>
+                            </div>
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>${isExpTk ? 'Người tạo phiếu xuất:' : 'Người tạo phiếu nhập:'}</strong> ${escH(info.creator || '-')}</div>
+                                <div><strong>${isExpTk ? 'Nhân viên xuất:' : 'Nhân viên nhập:'}</strong> ${escH(info.staff || '-')}</div>
+                                <div><strong>${isExpTk ? 'Ngày xuất:' : 'Ngày nhập:'}</strong> ${escH(info.completed || '-')}</div>
+                            </div>
+                            <div class="col-md-4 d-flex flex-column gap-1">
+                                <div><strong>Trạng thái:</strong> <span class="badge ${stCls}">${escH(st)}</span></div>
+                                <div><strong>Ghi chú:</strong> ${escH(info.note || '-')}</div>
+                            </div>
+                        </div>
+                    `;
+                };
+                renderHeader({
+                    code: ticketCode,
+                    order: ticketOrder,
+                    created: ticketCreated,
+                    creator: ticketCreator,
+                    staff: ticketStaff,
+                    completed: ticketCompleted,
+                    status: ticketStatus,
+                    note: ticketNote
+                });
+                // Bổ sung thông tin mã đơn hàng & người tạo phiếu từ workflow_bundle_ajax nếu có
+                fetch(`index.php?page=workflow_bundle_ajax&ticket_id=${ticketId}`)
+                    .then(r => r.json())
+                    .then(j => {
+                        if (j && j.status === 'success' && j.data && j.data.ticket) {
+                            const tk = j.data.ticket;
+                            const po = j.data.purchase_order || {};
+                            const fmtDt = raw => {
+                                if (!raw) return '-';
+                                const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+                                return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(raw).slice(0, 16);
+                            };
+                            renderHeader({
+                                code: tk.ticket_code || ticketCode,
+                                order: po.order_code || tk.order_code || ticketOrder,
+                                created: tk.created_at ? fmtDt(tk.created_at) : ticketCreated,
+                                creator: tk.accountant_name || tk.manager_name || ticketCreator,
+                                staff: tk.staff_name || ticketStaff,
+                                completed: tk.completed_at ? fmtDt(tk.completed_at) : ticketCompleted,
+                                status: tk.status || ticketStatus,
+                                note: tk.note || ticketNote
+                            });
+                        }
+                    })
+                    .catch(() => {});
+
+                const unlockForm = document.getElementById('unlockImportForm');
+                const unlockInput = document.getElementById('unlock_ticket_id');
+                if (unlockForm && unlockInput) {
+                    if (ticketStatus === 'Chờ lập biên bản') {
+                        unlockInput.value = ticketId;
+                        unlockForm.classList.remove('d-none');
+                    } else {
+                        unlockInput.value = '';
+                        unlockForm.classList.add('d-none');
+                    }
+                }
+                const pdfExportBtn = document.getElementById('btn_export_import_ticket_pdf');
+                if (pdfExportBtn) {
+                    pdfExportBtn.href = `index.php?page=workflow_export_import_ticket_pdf&ticket_id=${ticketId}`;
+                    pdfExportBtn.classList.remove('d-none');
+                }
+                const isCompleted = (ticketStatus === 'Đã hoàn thành');
+                const qrTh = document.getElementById('th_detail_qr_col');
+                if (qrTh) qrTh.classList.toggle('d-none', !isCompleted);
+
                 const tbody = document.getElementById('detailModalBody');
-                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="${isCompleted ? 12 : 11}" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>`;
 
                 fetch(`index.php?page=tickets&action=get_ticket_details&ticket_id=${ticketId}`)
                     .then(res => res.json())
@@ -313,30 +448,105 @@ document.addEventListener('DOMContentLoaded', function () {
                         tbody.innerHTML = '';
 
                         if (data.status === 'error') {
-                            tbody.innerHTML = `<tr><td colspan="9" class="text-danger fw-bold">${data.message}</td></tr>`;
+                            tbody.innerHTML = `<tr><td colspan="10" class="text-danger fw-bold">${data.message}</td></tr>`;
                             return;
                         }
 
                         if (data.length === 0) {
-                            tbody.innerHTML = '<tr><td colspan="5" class="text-muted fst-italic">Phiếu này không có sản phẩm nào!</td></tr>';
+                            tbody.innerHTML = '<tr><td colspan="10" class="text-muted fst-italic">Phiếu này không có sản phẩm nào!</td></tr>';
                             return;
                         }
+
+                        const isNotImportedYet = ['Chờ nhập hàng', 'Chờ xử lý', 'Đang xử lý', 'Tạm ngừng'].includes(ticketStatus);
+                        let sumExpected = 0;
+                        let sumActual = 0;
+                        let grandTotal = 0;
 
                         data.forEach(item => {
                             const imgSrc = item.product_image ? `assets/img_product/${item.product_image}` : 'assets/images/placeholder.png';
                             let expected = parseInt(item.quantity) || 0;
                             let actual = parseInt(item.processed_qty) || 0;
+                            let unitPrice = Number(item.import_price || 0);
+                            let lineQty = isNotImportedYet ? expected : actual;
+                            let lineTotal = lineQty * unitPrice;
+                            sumExpected += expected;
+                            sumActual += actual;
+                            grandTotal += lineTotal;
                             let diffNum = actual - expected;
 
                             let diffHtml = '';
-                            let noteHtml = item.note ? `<span class="small text-muted">${item.note}</span>` : `<span class="text-black-50">-</span>`;
+                            let locationList = [];
+                            let cleanNote = '';
 
-                            if (diffNum !== 0) {
-                                let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
-                                let colorClass = diffNum > 0 ? 'text-info' : 'text-danger';
-                                diffHtml = `<span class="fw-bold ${colorClass}">${diffStr}</span>`;
+                            if (!isNotImportedYet && Array.isArray(item.formatted_locations) && item.formatted_locations.length > 0) {
+                                locationList = item.formatted_locations;
+                            }
+
+                            if (item.note) {
+                                const trimmedNote = String(item.note).trim();
+                                if (trimmedNote.startsWith('[') || trimmedNote.startsWith('{')) {
+                                    try {
+                                        const parsed = JSON.parse(trimmedNote);
+                                        if (Array.isArray(parsed)) {
+                                            if (locationList.length === 0 && parsed.length > 0) {
+                                                locationList = parsed.map(l => {
+                                                    const sName = l.shelf_name || `Kệ #${l.shelf_id || '?'}`;
+                                                    const slotPart = l.slot_code || (l.tier && l.slot ? `${l.tier}-${l.slot}` : '');
+                                                    const qtyPart = l.qty ? ` (${l.qty} đôi)` : '';
+                                                    return `${sName}_${slotPart}${qtyPart}`;
+                                                });
+                                            }
+                                        } else if (parsed && typeof parsed === 'object') {
+                                            if (parsed.note) {
+                                                cleanNote = String(parsed.note).trim();
+                                            }
+                                            if (locationList.length === 0 && Array.isArray(parsed.locations) && parsed.locations.length > 0) {
+                                                locationList = parsed.locations.map(l => {
+                                                    const sName = l.shelf_name || `Kệ #${l.shelf_id || '?'}`;
+                                                    const slotPart = l.slot_code || (l.tier && l.slot ? `${l.tier}-${l.slot}` : '');
+                                                    const qtyPart = l.qty ? ` (${l.qty} đôi)` : '';
+                                                    return `${sName}_${slotPart}${qtyPart}`;
+                                                });
+                                            }
+                                        }
+                                    } catch (e) {
+                                        cleanNote = trimmedNote;
+                                    }
+                                } else {
+                                    cleanNote = trimmedNote;
+                                }
+                            }
+
+                            let locationHtml = `<span class="text-black-50">-</span>`;
+                            if (locationList.length > 0) {
+                                const visibleLocs = locationList.slice(0, 3);
+                                locationHtml = visibleLocs
+                                    .map(loc => `<div class="small fw-semibold mb-1"><i class="fas fa-map-marker-alt text-danger me-1"></i>${loc}</div>`)
+                                    .join('');
+
+                                if (locationList.length > 3) {
+                                    const titleText = `${item.product_name} (${item.color} - Size ${item.size})`;
+                                    const allLocsEncoded = encodeURIComponent(JSON.stringify({ title: titleText, locations: locationList }));
+                                    locationHtml += `<button type="button" class="btn btn-link btn-sm p-0 text-primary fw-bold text-decoration-none" onclick="showAllVariantLocations('${allLocsEncoded}')">Xem thêm (+${locationList.length - 3})</button>`;
+                                }
+                            }
+
+                            let noteHtml = cleanNote ? `<span class="small text-muted">${cleanNote}</span>` : `<span class="text-black-50">-</span>`;
+
+                            let actualHtml = '';
+                            if (isNotImportedYet) {
+                                actualHtml = `<span class="text-white-50">-</span>`;
+                                diffHtml = `<span class="text-white-50">-</span>`;
+                                locationHtml = `<span class="text-white-50">-</span>`;
                             } else {
-                                diffHtml = `<span class="text-success fw-bold"><i class="fas fa-check"></i> Khớp</span>`;
+                                actualHtml = `<span class="fw-bold fs-5 ${diffNum !== 0 ? 'text-danger' : 'text-success'}">${actual}</span>`;
+                                if (diffNum !== 0) {
+                                    let diffStr = diffNum > 0 ? `+${diffNum}` : `${diffNum}`;
+                                    let colorClass = diffNum > 0 ? 'text-info' : 'text-danger';
+                                    diffHtml = `<span class="fw-bold ${colorClass}">${diffStr}</span>`;
+                                } else {
+                                    diffHtml = `<span class="text-success fw-bold"><i class="fas fa-check"></i> Khớp</span>`;
+                                }
                             }
 
                             tbody.innerHTML += `
@@ -355,13 +565,21 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div class="variant-tag mt-1">Size ${item.size}</div>
                                     </td>
                                     <td><span class="fw-bold fs-5">${expected}</span></td>
-                                    <td><span class="fw-bold fs-5 ${diffNum !== 0 ? 'text-danger' : 'text-success'}">${actual}</span></td>
+                                    <td>${actualHtml}</td>
                                     <td>${diffHtml}</td>
-                                    <td >
+                                    <td class="text-end small">${unitPrice.toLocaleString('vi-VN')} đ</td>
+                                    <td class="text-end fw-bold text-warning">${lineTotal.toLocaleString('vi-VN')} đ</td>
+                                    <td>
+                                        <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
+                                            ${locationHtml}
+                                        </div>
+                                    </td>
+                                    <td>
                                         <div style="white-space: normal; word-break: break-word; line-height: 1.4;">
                                             ${noteHtml}
                                         </div>
                                     </td>
+                                    ${isCompleted ? `
                                     <td class="text-center pe-4">
                                         <button type="button" class="btn btn-sm btn-outline-dark"
                                             onclick="printImportTicketQR('${item.sku || ''}', '${item.product_name.replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${item.color}', '${item.size}', '${item.variant_id}', '${item.import_date || ''}', '${item.staff_id || ''}', '${(item.staff_name || '').replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${ticketId}', '${ticketCode}')"
@@ -369,14 +587,26 @@ document.addEventListener('DOMContentLoaded', function () {
                                             <i class="fas fa-qrcode"></i>
                                         </button>
                                     </td>
+                                    ` : ''}
 
                                 </tr>
                             `;
 
                         });
+                        tbody.innerHTML += `
+                            <tr style="background: rgba(0,0,0,0.35);">
+                                <td colspan="4" class="text-end fw-bold">TỔNG CỘNG:</td>
+                                <td class="fw-bold">${sumExpected}</td>
+                                <td class="fw-bold">${isNotImportedYet ? '-' : sumActual}</td>
+                                <td></td>
+                                <td></td>
+                                <td class="text-end fw-bold text-warning">${grandTotal.toLocaleString('vi-VN')} đ</td>
+                                <td colspan="${isCompleted ? 3 : 2}"></td>
+                            </tr>
+                        `;
                     })
                     .catch(err => {
-                        tbody.innerHTML = '<tr><td colspan="5" class="text-danger fw-bold">Lỗi kết nối máy chủ! Không thể tải dữ liệu.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="10" class="text-danger fw-bold">Lỗi kết nối máy chủ! Không thể tải dữ liệu.</td></tr>';
                         console.error(err);
                     });
             });
@@ -401,19 +631,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 const statusCell = row.querySelector('.ticket-status-cell');
                 if (statusCell) {
                     let bgClass = 'bg-secondary';
-                    if (data.status === 'PENDING') bgClass = 'bg-warning text-dark';
-                    if (data.status === 'PROCESSING') bgClass = 'bg-info text-dark';
-                    if (data.status === 'PAUSED') bgClass = 'bg-danger';
-                    if (data.status === 'COMPLETED') bgClass = 'bg-success';
-                    if (data.status === 'COMPLETE_DIFF') bgClass = 'bg-danger';
+                    if (data.status === 'Chờ xử lý') bgClass = 'bg-warning text-dark';
+                    if (data.status === 'Đang xử lý') bgClass = 'bg-info text-dark';
+                    if (data.status === 'Tạm ngừng') bgClass = 'bg-danger';
+                    if (data.status === 'Đã hoàn thành') bgClass = 'bg-success';
+                    if (data.status === 'Có sai lệch') bgClass = 'bg-danger';
                     statusCell.innerHTML = `<span class="badge ${bgClass}">${data.status}</span>`;
                 }
 
                 // 2. Cập nhật thời gian hoàn thành (NẾU CÓ)
-                if (['COMPLETED', 'COMPLETE_DIFF'].includes(data.status) && data.completed_at) {
+                if (['Đã hoàn thành', 'Có sai lệch'].includes(data.status) && data.completed_at) {
                     const timeCell = row.querySelector('.ticket-time-cell');
                     if (timeCell) {
-                        let colorClass = data.status === 'COMPLETE_DIFF' ? 'text-danger' : 'text-success';
+                        let colorClass = data.status === 'Có sai lệch' ? 'text-danger' : 'text-success';
                         timeCell.innerHTML = `<span class="${colorClass} fw-bold">${data.completed_at}</span>`;
                     }
                 }
@@ -425,7 +655,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Xác định ô chứa các nút thao tác (ô cuối cùng của hàng)
                 const actionCell = row.cells[row.cells.length - 1];
 
-                if (data.status !== 'PENDING' && data.status !== 'PAUSED') {
+                if (data.status !== 'Chờ xử lý' && data.status !== 'Tạm ngừng') {
                     // Ẩn cả nút chỉ định nhân viên và nút xóa
                     if (btnChange) btnChange.classList.add('d-none');
                     if (formDelete) formDelete.classList.add('d-none');
@@ -442,7 +672,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (btnChange) btnChange.classList.remove('d-none');
 
                     // Chỉ hiện nút xóa khi trạng thái thực sự là PENDING
-                    if (data.status === 'PENDING') {
+                    if (data.status === 'Chờ xử lý') {
                         if (formDelete) formDelete.classList.remove('d-none');
                     } else {
                         if (formDelete) formDelete.classList.add('d-none');
@@ -518,6 +748,36 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
         `;
         document.body.appendChild(alertBox);
+    };
+
+    window.showAllVariantLocations = function (encodedData) {
+        try {
+            const payload = JSON.parse(decodeURIComponent(encodedData));
+            const locs = payload.locations || [];
+            const titleEl = document.getElementById('allLocationsModalTitle');
+            const bodyEl = document.getElementById('allLocationsModalBody');
+            const countEl = document.getElementById('allLocationsModalCount');
+            const modalEl = document.getElementById('allLocationsModal');
+
+            if (titleEl) titleEl.innerText = payload.title || 'Tất cả vị trí lưu kho';
+            if (countEl) countEl.innerText = `Tổng cộng: ${locs.length} vị trí`;
+            if (bodyEl) {
+                bodyEl.innerHTML = locs.map((loc, idx) => `
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                        <span class="fw-semibold text-dark">
+                            <i class="fas fa-map-marker-alt text-danger me-2"></i>${loc}
+                        </span>
+                        <span class="text-muted small">#${idx + 1}</span>
+                    </div>
+                `).join('');
+            }
+            if (modalEl) {
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+            }
+        } catch (e) {
+            alert('Không thể hiển thị danh sách vị trí.');
+        }
     };
 
     window.startPrint = function () {

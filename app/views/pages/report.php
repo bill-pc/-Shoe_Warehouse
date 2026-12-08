@@ -3,6 +3,8 @@
 // Tự động khai báo dự phòng để IDE hết báo đỏ/báo lỗi Undefined Variable
 $filter = $filter ?? ['start' => date('Y-m-d'), 'end' => date('Y-m-d'), 'period' => 'day'];
 $all_stats = $all_stats ?? ['total_stock' => 0, 'period_imports' => 0, 'period_exports' => 0, 'shortage_count' => 0];
+$financial_stats = $financial_stats ?? ['total_stock_value' => 0, 'period_import_value' => 0, 'period_export_value' => 0, 'total_records' => 0, 'diff_records' => 0];
+$supplier_stats = $supplier_stats ?? [];
 $staff_perf = $staff_perf ?? [];
 $variant_flow = $variant_flow ?? [];
 $top_5_days = $top_5_days ?? [];
@@ -67,6 +69,91 @@ $summary_data = $summary_data ?? [];
                 <div class="stat-label">Cảnh báo nhập hàng</div>
                 <div class="stat-value text-danger"><?= $all_stats['shortage_count'] ?></div>
             </div>
+        </div>
+    </div>
+
+    <!-- HÀNG KPI TÀI CHÍNH & BIÊN BẢN NHẬP -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card-custom border-left-primary h-100 mb-0">
+                <div class="stat-label">Giá trị tồn kho hiện tại</div>
+                <div class="stat-value text-dark fs-4"><?= number_format((float)$financial_stats['total_stock_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-success h-100 mb-0">
+                <div class="stat-label">Giá trị nhập kho (Giai đoạn)</div>
+                <div class="stat-value text-success fs-4"><?= number_format((float)$financial_stats['period_import_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-danger h-100 mb-0">
+                <div class="stat-label">Giá trị xuất kho (Giá vốn)</div>
+                <div class="stat-value text-danger fs-4"><?= number_format((float)$financial_stats['period_export_value'], 0, ',', '.') ?> đ</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom border-left-warning h-100 mb-0">
+                <div class="stat-label">Biên bản nhập (Tổng / Lệch)</div>
+                <div class="stat-value text-dark fs-4">
+                    <?= (int)$financial_stats['total_records'] ?> / <span class="text-danger"><?= (int)$financial_stats['diff_records'] ?></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BẢNG THỐNG KÊ GIÁ TRỊ NHẬP HÀNG THEO NHÀ CUNG CẤP -->
+    <div class="card-custom mb-4">
+        <h6 class="section-title">Thống Kê Giá Trị Nhập Hàng Theo Nhà Cung Cấp</h6>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-start">Nhà cung cấp</th>
+                        <th>Số biên bản nhập</th>
+                        <th>SL yêu cầu</th>
+                        <th>SL thực nhập</th>
+                        <th>Chênh lệch</th>
+                        <th class="text-end">Tổng giá trị nhập</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($supplier_stats)): ?>
+                        <tr><td colspan="6" class="py-3 text-muted">Chưa có biên bản nhập kho nào trong giai đoạn này.</td></tr>
+                    <?php else:
+                        $totSupExp = 0; $totSupAct = 0; $totSupVal = 0;
+                        foreach ($supplier_stats as $sup):
+                            $exp = (int)$sup['total_expected'];
+                            $act = (int)$sup['total_actual'];
+                            $diff = $act - $exp;
+                            $val = (float)$sup['total_value'];
+                            $totSupExp += $exp; $totSupAct += $act; $totSupVal += $val;
+                    ?>
+                        <tr>
+                            <td class="text-start fw-bold"><?= htmlspecialchars($sup['supplier_name']) ?></td>
+                            <td><?= (int)$sup['record_count'] ?></td>
+                            <td><?= number_format($exp) ?></td>
+                            <td class="fw-bold text-primary"><?= number_format($act) ?></td>
+                            <td>
+                                <?php if ($diff === 0): ?>
+                                    <span class="badge bg-success">Khớp</span>
+                                <?php else: ?>
+                                    <span class="badge bg-danger"><?= $diff > 0 ? '+' . $diff : $diff ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end fw-bold text-danger"><?= number_format($val, 0, ',', '.') ?> đ</td>
+                        </tr>
+                    <?php endforeach; ?>
+                        <tr class="table-light fw-bold">
+                            <td colspan="2" class="text-end">TỔNG CỘNG:</td>
+                            <td><?= number_format($totSupExp) ?></td>
+                            <td class="text-primary"><?= number_format($totSupAct) ?></td>
+                            <td></td>
+                            <td class="text-end text-danger"><?= number_format($totSupVal, 0, ',', '.') ?> đ</td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 
@@ -155,7 +242,7 @@ $summary_data = $summary_data ?? [];
     <div class="row">
         <div class="col-lg-7 mb-4">
             <div class="card-custom h-100">
-                <h6 class="section-title">Sản Phẩm Giao Dịch Nhiều Nhất (Flow)</h6>
+                <h6 class="section-title">Sản Phẩm Giao Dịch Nhiều Nhất</h6>
                 <div class="chart-container"><canvas id="productFlowChart"></canvas></div>
             </div>
         </div>
@@ -187,7 +274,7 @@ $summary_data = $summary_data ?? [];
     </div>
 
     <div class="card-custom mb-4">
-        <h6 class="section-title">Chi Tiết Biến Thể Thuộc Top 5 Sản Phẩm Lưu Chuyển Mạnh Nhất</h6>
+        <h6 class="section-title">Chi Tiết Biến Thể Giao Dịch Nhiều Nhất</h6>
         <?php
         $groupedFlow = [];
         foreach ($variant_flow as $row) {
@@ -212,10 +299,15 @@ $summary_data = $summary_data ?? [];
                         ?>
                             <div class="v-item">
                                 <div class="v-item-title">
-                                    <span>Sz: <?= $v['size'] ?> | <?= htmlspecialchars($v['color']) ?></span>
-                                    <span class="text-muted small">Flow: <?= number_format($total_v) ?></span>
+                                    <span>Size: <?= $v['size'] ?> | <?= htmlspecialchars($v['color']) ?></span>
+                                    <span class="text-muted small">Số lượng: <?= number_format($total_v) ?></span>
                                 </div>
-                                <div class="progress-stacked">
+                                <div class="progress-stacked"
+                                     style="cursor: pointer;"
+                                     data-bs-toggle="tooltip"
+                                     data-bs-placement="top"
+                                     data-bs-html="true"
+                                     title="Nhập: <b><?= number_format($v['imp']) ?> đôi</b><br>Xuất: <b><?= number_format($v['exp']) ?> đôi</b>">
                                     <div class="progress-imp" style="width: <?= $pct_imp ?>%;"></div>
                                     <div class="progress-exp" style="width: <?= $pct_exp ?>%;"></div>
                                 </div>
@@ -236,7 +328,9 @@ $summary_data = $summary_data ?? [];
             'ALL'               => count($inventory),
             'OUT_OF_STOCK'      => 0,
             'LOW_STOCK'         => 0,
+            'RECOMMEND_IMPORT'  => 0,
             'NORMAL'            => 0,
+            'TARGET_MET'        => 0,
             'HIGH_STOCK'        => 0,
             'INSUFFICIENT_DATA' => 0,
         ];
@@ -257,7 +351,9 @@ $summary_data = $summary_data ?? [];
                     <option value="ALL">Tất cả (<?= $statusCounts['ALL'] ?>)</option>
                     <option value="OUT_OF_STOCK">Hết hàng (<?= $statusCounts['OUT_OF_STOCK'] ?>)</option>
                     <option value="LOW_STOCK">Sắp hết hàng (<?= $statusCounts['LOW_STOCK'] ?>)</option>
+                    <option value="RECOMMEND_IMPORT">Khuyến khích nhập thêm (<?= $statusCounts['RECOMMEND_IMPORT'] ?>)</option>
                     <option value="NORMAL">Bình thường (<?= $statusCounts['NORMAL'] ?>)</option>
+                    <option value="TARGET_MET">Đạt mục tiêu (<?= $statusCounts['TARGET_MET'] ?>)</option>
                     <option value="HIGH_STOCK">Tồn kho cao (<?= $statusCounts['HIGH_STOCK'] ?>)</option>
                     <option value="INSUFFICIENT_DATA">Chưa đủ dữ liệu (<?= $statusCounts['INSUFFICIENT_DATA'] ?>)</option>
                 </select>
@@ -277,31 +373,43 @@ $summary_data = $summary_data ?? [];
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Hết hàng</div>
-                    <div class="fw-bold text-danger fs-5"><?= $statusCounts['OUT_OF_STOCK'] ?></div>
+                    <div class="fw-bold text-danger fs-5" id="countOutOfStock"><?= $statusCounts['OUT_OF_STOCK'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Sắp hết hàng</div>
-                    <div class="fw-bold text-warning fs-5"><?= $statusCounts['LOW_STOCK'] ?></div>
+                    <div class="fw-bold text-warning fs-5" id="countLowStock"><?= $statusCounts['LOW_STOCK'] ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="p-2 rounded border bg-light text-center">
+                    <div class="small text-muted">Khuyến khích nhập</div>
+                    <div class="fw-bold text-primary fs-5" id="countRecommendImport"><?= $statusCounts['RECOMMEND_IMPORT'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Bình thường</div>
-                    <div class="fw-bold text-success fs-5"><?= $statusCounts['NORMAL'] ?></div>
+                    <div class="fw-bold text-success fs-5" id="countNormal"><?= $statusCounts['NORMAL'] ?></div>
+                </div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="p-2 rounded border bg-light text-center">
+                    <div class="small text-muted">Đạt mục tiêu</div>
+                    <div class="fw-bold text-dark fs-5" id="countTargetMet"><?= $statusCounts['TARGET_MET'] ?></div>
                 </div>
             </div>
             <div class="col-6 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Tồn kho cao</div>
-                    <div class="fw-bold text-info fs-5"><?= $statusCounts['HIGH_STOCK'] ?></div>
+                    <div class="fw-bold text-info fs-5" id="countHighStock"><?= $statusCounts['HIGH_STOCK'] ?></div>
                 </div>
             </div>
             <div class="col-12 col-md">
                 <div class="p-2 rounded border bg-light text-center">
                     <div class="small text-muted">Chưa đủ dữ liệu</div>
-                    <div class="fw-bold text-secondary fs-5"><?= $statusCounts['INSUFFICIENT_DATA'] ?></div>
+                    <div class="fw-bold text-secondary fs-5" id="countInsufficient"><?= $statusCounts['INSUFFICIENT_DATA'] ?></div>
                 </div>
             </div>
         </div>
@@ -317,8 +425,9 @@ $summary_data = $summary_data ?? [];
                         <th>Kích thước</th>
                         <th>Tồn hiện tại</th>
                         <th>Xuất 30 ngày</th>
-                        <th>Ngưỡng thấp (20%)</th>
-                        <th>Mục tiêu (70%)</th>
+                        <th>Ngưỡng thấp</th>
+                        <th>Bình thường</th>
+                        <th>Mục tiêu</th>
                         <th>Đề xuất nhập</th>
                         <th>Trạng thái</th>
                     </tr>
@@ -326,7 +435,7 @@ $summary_data = $summary_data ?? [];
                 <tbody>
                     <?php if (empty($inventory)): ?>
                         <tr>
-                            <td colspan="11" class="text-center py-4 text-muted">Chưa có dữ liệu biến thể trong kho.</td>
+                            <td colspan="12" class="text-center py-4 text-muted">Chưa có dữ liệu biến thể trong kho.</td>
                         </tr>
                     <?php else: foreach ($inventory as $var): ?>
                         <tr class="inv-variant-row"
@@ -349,6 +458,7 @@ $summary_data = $summary_data ?? [];
                             <td class="text-center fw-bold variant-stock"><?= (int)$var['stock'] ?></td>
                             <td class="text-center"><?= (int)($var['total_export_30d'] ?? 0) ?></td>
                             <td class="text-center"><?= $var['min_stock'] !== null ? (int)$var['min_stock'] : '-' ?></td>
+                            <td class="text-center"><?= isset($var['normal_stock']) && $var['normal_stock'] !== null ? (int)$var['normal_stock'] : '-' ?></td>
                             <td class="text-center"><?= $var['target_stock'] !== null ? (int)$var['target_stock'] : '-' ?></td>
                             <td class="text-center fw-bold <?= ($var['suggested_import'] ?? 0) > 0 ? 'text-primary' : 'text-muted' ?>">
                                 <?= $var['suggested_import'] !== null ? (int)$var['suggested_import'] : '-' ?>

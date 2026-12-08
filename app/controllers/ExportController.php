@@ -110,7 +110,17 @@ class ExportController
                 // Truyền thêm biến $user_id để ghi nhận lịch sử giao dịch
                 if ($this->model->completeExportTicket($ticket_id, $user_id)) {
                     $completed_at = date('d/m/Y H:i');
-                    $this->triggerManagerSync($ticket_id, 'COMPLETED', $completed_at);
+                    $this->triggerManagerSync($ticket_id, 'Chờ lập biên bản', $completed_at);
+                    try {
+                        $autoloadPath = __DIR__ . '/../../vendor/autoload.php';
+                        if (file_exists($autoloadPath)) require_once $autoloadPath;
+                        $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                        if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                            $pusher = new \Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'export_confirmed', 'ticket_id' => (int)$ticket_id]);
+                        }
+                    } catch (\Throwable $e) {
+                    }
                     echo json_encode(['status' => 'success']);
                 } else {
                     echo json_encode(['status' => 'error', 'message' => 'Lỗi trừ kho thực tế.']);

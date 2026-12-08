@@ -86,8 +86,10 @@ class ReportController
         }
 
         return [
-            'all_stats'     => $this->reportModel->getGeneralStats($start_date, $end_date),
-            'top_5_days'    => $this->reportModel->getTop5BusiestDays($start_date, $end_date),
+            'all_stats'       => $this->reportModel->getGeneralStats($start_date, $end_date),
+            'financial_stats' => $this->reportModel->getFinancialStats($start_date, $end_date),
+            'supplier_stats'  => $this->reportModel->getSupplierImportStats($start_date, $end_date),
+            'top_5_days'      => $this->reportModel->getTop5BusiestDays($start_date, $end_date),
             'product_flow'  => $this->reportModel->getTop5ProductFlow($start_date, $end_date),
             'variant_flow'  => $this->reportModel->getVariantFlowDetail($start_date, $end_date),
             'inventory'     => $this->reportModel->getDetailedInventory(),
@@ -212,11 +214,11 @@ class ReportController
         $employeesData     = $this->reportModel->getExcelEmployees();
 
         $ticketStatusMap = [
-            'PENDING'       => 'Đang chờ',
-            'PROCESSING'    => 'Đang xử lý',
-            'PAUSED'        => 'Tạm dừng',
-            'COMPLETED'     => 'Hoàn thành',
-            'COMPLETE_DIFF' => 'Hoàn thành (Có lệch)',
+            'Chờ xử lý'       => 'Đang chờ',
+            'Đang xử lý'    => 'Đang xử lý',
+            'Tạm ngừng'        => 'Tạm dừng',
+            'Đã hoàn thành'     => 'Hoàn thành',
+            'Có sai lệch' => 'Hoàn thành (Có lệch)',
         ];
 
         // 3. Khởi tạo đối tượng Spreadsheet
@@ -333,9 +335,17 @@ class ReportController
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFF3CD']],
                 'font' => ['bold' => true, 'color' => ['rgb' => '664D03']],
             ],
+            'RECOMMEND_IMPORT' => [
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'CFE2FF']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '084298']],
+            ],
             'NORMAL' => [
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D1E7DD']],
                 'font' => ['bold' => true, 'color' => ['rgb' => '0F5132']],
+            ],
+            'TARGET_MET' => [
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D3D3D4']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '141619']],
             ],
             'HIGH_STOCK' => [
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'CFF4FC']],
@@ -922,6 +932,64 @@ class ReportController
 
         foreach (range('A', 'K') as $col) {
             $sheet6->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // ==========================================================
+        // SHEET 7: TÀI CHÍNH KHO & THỐNG KÊ NHÀ CUNG CẤP
+        // ==========================================================
+        $finStart = !empty($_GET['start_date']) ? $_GET['start_date'] : date('Y-m-01');
+        $finEnd = !empty($_GET['end_date']) ? $_GET['end_date'] : date('Y-m-d');
+        $finStats = $this->reportModel->getFinancialStats($finStart, $finEnd);
+        $supStats = $this->reportModel->getSupplierImportStats($finStart, $finEnd);
+
+        $sheet7 = $spreadsheet->createSheet();
+        $sheet7->setTitle('Tai_chinh_NCC');
+        $sheet7->setCellValue('A1', 'BÁO CÁO TÀI CHÍNH KHO & NHẬP HÀNG THEO NHÀ CUNG CẤP');
+        $sheet7->mergeCells('A1:F1');
+        $sheet7->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $sheet7->setCellValue('A2', 'Kỳ báo cáo: ' . date('d/m/Y', strtotime($finStart)) . ' - ' . date('d/m/Y', strtotime($finEnd)));
+        $sheet7->mergeCells('A2:F2');
+
+        $sheet7->setCellValue('A4', 'Chỉ tiêu tài chính');
+        $sheet7->setCellValue('B4', 'Giá trị (VNĐ)');
+        $sheet7->getStyle('A4:B4')->applyFromArray($headerStyle);
+        $sheet7->setCellValue('A5', 'Tổng giá trị tồn kho hiện tại')->setCellValue('B5', (float)$finStats['total_stock_value']);
+        $sheet7->setCellValue('A6', 'Tổng giá trị nhập kho trong kỳ')->setCellValue('B6', (float)$finStats['period_import_value']);
+        $sheet7->setCellValue('A7', 'Tổng giá trị xuất kho (giá vốn) trong kỳ')->setCellValue('B7', (float)$finStats['period_export_value']);
+        $sheet7->getStyle('A5:B7')->applyFromArray($borderStyle);
+        $sheet7->getStyle('B5:B7')->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet7->setCellValue('A9', 'STT');
+        $sheet7->setCellValue('B9', 'Nhà cung cấp');
+        $sheet7->setCellValue('C9', 'Số biên bản nhập');
+        $sheet7->setCellValue('D9', 'SL yêu cầu');
+        $sheet7->setCellValue('E9', 'SL thực nhập');
+        $sheet7->setCellValue('F9', 'Tổng giá trị nhập (VNĐ)');
+        $sheet7->getStyle('A9:F9')->applyFromArray($headerStyle);
+
+        $sRow = 10;
+        $sumExp = 0; $sumAct = 0; $sumVal = 0;
+        foreach ($supStats as $idx => $s) {
+            $sumExp += (int)$s['total_expected'];
+            $sumAct += (int)$s['total_actual'];
+            $sumVal += (float)$s['total_value'];
+            $sheet7->setCellValue('A' . $sRow, $idx + 1);
+            $sheet7->setCellValue('B' . $sRow, $s['supplier_name']);
+            $sheet7->setCellValue('C' . $sRow, (int)$s['record_count']);
+            $sheet7->setCellValue('D' . $sRow, (int)$s['total_expected']);
+            $sheet7->setCellValue('E' . $sRow, (int)$s['total_actual']);
+            $sheet7->setCellValue('F' . $sRow, (float)$s['total_value']);
+            $sRow++;
+        }
+        $sheet7->setCellValue('B' . $sRow, 'TỔNG CỘNG');
+        $sheet7->setCellValue('D' . $sRow, $sumExp);
+        $sheet7->setCellValue('E' . $sRow, $sumAct);
+        $sheet7->setCellValue('F' . $sRow, $sumVal);
+        $sheet7->getStyle('A' . $sRow . ':F' . $sRow)->getFont()->setBold(true);
+        $sheet7->getStyle('A10:F' . $sRow)->applyFromArray($borderStyle);
+        $sheet7->getStyle('F10:F' . $sRow)->getNumberFormat()->setFormatCode('#,##0');
+        foreach (range('A', 'F') as $col) {
+            $sheet7->getColumnDimension($col)->setAutoSize(true);
         }
 
         // Đặt active sheet về sheet 1 khi mở file

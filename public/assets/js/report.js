@@ -1,4 +1,11 @@
 document.addEventListener('DOMContentLoaded', function () {
+    // Khởi tạo Bootstrap Tooltip cho các thanh biểu đồ biến thể
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+            new bootstrap.Tooltip(el);
+        });
+    }
+
     const colorPrimary = '#4e73df';
     const colorSuccess = '#1cc88a';
 
@@ -155,20 +162,88 @@ document.addEventListener('DOMContentLoaded', function () {
         let totalStock = 0;
         let visibleCount = 0;
 
+        // Đếm số biến thể đang hiển thị theo bộ lọc (Hãng + Trạng thái) cho các thẻ tổng quan
+        const filteredCounts = {
+            OUT_OF_STOCK: 0,
+            LOW_STOCK: 0,
+            RECOMMEND_IMPORT: 0,
+            NORMAL: 0,
+            TARGET_MET: 0,
+            HIGH_STOCK: 0,
+            INSUFFICIENT_DATA: 0
+        };
+
+        // Đếm số biến thể theo Hãng để cập nhật số trên dropdown Trạng thái
+        const brandStatusCounts = {
+            ALL: 0,
+            OUT_OF_STOCK: 0,
+            LOW_STOCK: 0,
+            RECOMMEND_IMPORT: 0,
+            NORMAL: 0,
+            TARGET_MET: 0,
+            HIGH_STOCK: 0,
+            INSUFFICIENT_DATA: 0
+        };
+
         variantRows.forEach(row => {
             const rowBrand = row.getAttribute('data-brand');
-            const rowStatus = row.getAttribute('data-status');
+            const rowStatus = row.getAttribute('data-status') || 'INSUFFICIENT_DATA';
             const matchBrand = (selectedBrand === 'ALL' || rowBrand === selectedBrand);
             const matchStatus = (selectedStatus === 'ALL' || rowStatus === selectedStatus);
+
+            if (matchBrand) {
+                brandStatusCounts.ALL++;
+                if (Object.prototype.hasOwnProperty.call(brandStatusCounts, rowStatus)) {
+                    brandStatusCounts[rowStatus]++;
+                }
+            }
 
             if (matchBrand && matchStatus) {
                 row.style.display = '';
                 totalStock += parseInt(row.getAttribute('data-stock'), 10) || 0;
                 visibleCount++;
+                if (Object.prototype.hasOwnProperty.call(filteredCounts, rowStatus)) {
+                    filteredCounts[rowStatus]++;
+                }
             } else {
                 row.style.display = 'none';
             }
         });
+
+        // Cập nhật các thẻ tổng quan theo dữ liệu đã lọc
+        const countElMap = {
+            OUT_OF_STOCK: document.getElementById('countOutOfStock'),
+            LOW_STOCK: document.getElementById('countLowStock'),
+            RECOMMEND_IMPORT: document.getElementById('countRecommendImport'),
+            NORMAL: document.getElementById('countNormal'),
+            TARGET_MET: document.getElementById('countTargetMet'),
+            HIGH_STOCK: document.getElementById('countHighStock'),
+            INSUFFICIENT_DATA: document.getElementById('countInsufficient')
+        };
+        Object.keys(countElMap).forEach(key => {
+            if (countElMap[key]) {
+                countElMap[key].textContent = filteredCounts[key];
+            }
+        });
+
+        // Cập nhật số lượng trên các option của dropdown Trạng thái theo Hãng đang chọn
+        if (statusFilter) {
+            const statusLabels = {
+                ALL: 'Tất cả',
+                OUT_OF_STOCK: 'Hết hàng',
+                LOW_STOCK: 'Sắp hết hàng',
+                RECOMMEND_IMPORT: 'Khuyến khích nhập thêm',
+                NORMAL: 'Bình thường',
+                TARGET_MET: 'Đạt mục tiêu',
+                HIGH_STOCK: 'Tồn kho cao',
+                INSUFFICIENT_DATA: 'Chưa đủ dữ liệu'
+            };
+            Array.from(statusFilter.options).forEach(opt => {
+                if (Object.prototype.hasOwnProperty.call(statusLabels, opt.value)) {
+                    opt.textContent = `${statusLabels[opt.value]} (${brandStatusCounts[opt.value] || 0})`;
+                }
+            });
+        }
 
         inventoryTitle.innerHTML = `
             Phân Tích Tồn Kho & Đề Xuất Nhập Hàng (30 Ngày)

@@ -383,7 +383,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                     </div>
                     <div class="modal-footer border-top-0 p-4 pt-0">
                         <button type="button" class="btn btn-secondary px-4 rounded-pill fw-bold" data-bs-dismiss="modal">Hủy</button>
-                        <button type="submit" name="btn_manager_add" class="btn btn-primary px-4 rounded-pill fw-bold">
+                        <button type="submit" name="btn_manager_add" class="btn btn-outline-dark px-4 rounded-pill fw-bold">
                             <i class="fas fa-microchip me-1"></i> Lưu Mẫu & Sinh Vector
                         </button>
                     </div>

@@ -82,9 +82,12 @@
 
 
                     <div class="card-body p-4">
-                        <h5 class="fw-bold text-uppercase mb-3 <?= !$isActive ? 'text-muted' : 'text-dark' ?>">
+                        <h5 class="fw-bold text-uppercase mb-1 <?= !$isActive ? 'text-muted' : 'text-dark' ?>">
                             <?= htmlspecialchars($cat['category_name']) ?>
                         </h5>
+                        <div class="small text-muted mb-3">
+                            <i class="fas fa-truck me-1"></i><?= htmlspecialchars($cat['supplier_name'] ?? 'Chưa gắn NCC') ?>
+                        </div>
 
                         <div class="d-flex justify-content-center align-items-center gap-2">
                             <a href="index.php?page=products&category_id=<?= $cat['category_id'] ?>"
@@ -135,9 +138,20 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="mb-4">
-                        <label class="form-label fw-bold text-dark">Tên hãng giày</label>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark">Tên hãng giày *</label>
                         <input type="text" name="category_name" class="form-control form-control-lg border-2" placeholder="Ví dụ: Nike, Adidas..." required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark">Nhà cung cấp *</label>
+                        <?php $suppliersForCat = (new CategoryModel())->getActiveSuppliers(); ?>
+                        <select name="supplier_id" class="form-select border-2" required>
+                            <option value="">-- Chọn nhà cung cấp --</option>
+                            <?php foreach ($suppliersForCat as $sup): ?>
+                                <option value="<?= (int)$sup['supplier_id'] ?>"><?= htmlspecialchars($sup['supplier_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
 
                     <div class="mb-3">

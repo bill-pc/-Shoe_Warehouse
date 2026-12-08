@@ -147,13 +147,34 @@ class TicketController
     public function create($type)
     {
         $staffs = $this->model->getStaffs();
+        $owners = $this->model->getOwners();
+        $suppliers = $this->model->getSuppliers();
         $brands = $this->model->getBrands();
-        $auto_code = $this->model->generateTicketCode($type);
+        $importView = $_GET['view'] ?? (($type === 'IMPORT') ? 'request' : 'warehouse');
+        if ($importView === 'request') {
+            require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+            $wfModel = new ImportWorkflowModel();
+            $auto_code = ($type === 'EXPORT') ? $wfModel->generateExportRequestCode() : $wfModel->generateImportRequestCode();
+        } else {
+            $auto_code = $this->model->generateTicketCode($type, false);
+        }
 
-        // Sinh mã lô hàng tự động cho phiếu Xuất kho
-        $auto_batch = '';
-        if ($type === 'EXPORT') {
-            $auto_batch = $this->model->generateExportBatchCode();
+        // Sinh mã lô hàng tự động cho phiếu Xuất kho và Nhập kho
+        $auto_batch = ($type === 'EXPORT')
+            ? $this->model->generateExportBatchCode()
+            : $this->model->generateImportBatchCode();
+
+        $approved_requests = [];
+        $available_orders = [];
+        $available_export_requests = [];
+        if ($type === 'IMPORT' && $importView === 'warehouse') {
+            require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+            $wfModelWh = new ImportWorkflowModel();
+            $available_orders = $wfModelWh->getPurchaseOrdersWithoutTicket();
+        } elseif ($type === 'EXPORT' && $importView === 'warehouse') {
+            require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+            $wfModelWh = new ImportWorkflowModel();
+            $available_export_requests = $wfModelWh->getApprovedExportRequestsWithoutTicket();
         }
 
         $suggestions = [];
@@ -162,17 +183,28 @@ class TicketController
         }
 
         $status = $_GET['filter_status'] ?? '';
-        $start_date = !empty($_GET['start_date']) ? $_GET['start_date'] : date('Y-m-d');
+        $start_date = !empty($_GET['start_date']) ? $_GET['start_date'] : date('Y-m-01');
         $end_date = !empty($_GET['end_date']) ? $_GET['end_date'] : date('Y-m-d');
 
         $manager_id = null;
         if (isset($_SESSION['role']) && $_SESSION['role'] === 'MANAGER') {
             $manager_id = $_SESSION['user_id'];
         }
-        $tickets = $this->model->getAllTickets($type, $status, $start_date, $end_date, $manager_id);
+        if ($type === 'IMPORT' && $importView === 'request') {
+            $tickets = $wfModel->getImportRequests($status, '', $start_date, $end_date, $manager_id ? (int)$manager_id : null);
+        } elseif ($type === 'EXPORT' && $importView === 'request') {
+            $tickets = $wfModel->getExportRequests($status, '', $start_date, $end_date);
+        } else {
+            $tickets = $this->model->getAllTickets($type, $status, $start_date, $end_date, $manager_id);
+        }
 
         return [
             'staffs' => $staffs,
+            'owners' => $owners,
+            'suppliers' => $suppliers,
+            'approved_requests' => $approved_requests,
+            'available_orders' => $available_orders,
+            'available_export_requests' => $available_export_requests,
             'brands' => $brands,
             'type' => $type,
             'auto_code' => $auto_code,
@@ -196,28 +228,112 @@ class TicketController
             $ticket_code = $_POST['ticket_code'];
             $batch_code = $_POST['batch_code'];
             $type = $_POST['ticket_type'];
-            $staff_id = $_POST['staff_id'];
+            $import_view = $_POST['import_view'] ?? 'request';
+            $staff_id = $_POST['staff_id'] ?? null;
             $manager_id = $_SESSION['user_id'];
+
+            // Trường hợp chuyển phiếu đề nghị đã thanh toán -> phiếu nhập kho (gán nhân viên thực hiện)
+            if ($type === 'IMPORT' && $import_view === 'warehouse' && !empty($_POST['request_ticket_id'])) {
+                $ok = $this->model->assignImportRequestToWarehouse(
+                    (int)$_POST['request_ticket_id'],
+                    $ticket_code,
+                    $batch_code,
+                    $staff_id,
+                    $_POST['note'] ?? ''
+                );
+                if ($ok) {
+                    $this->triggerPusherNotification($staff_id, "Quản lý vừa giao cho bạn 1 phiếu Nhập kho mới!");
+                    header("Location: index.php?page=ticket_create&type=IMPORT&view=warehouse&msg=create_success");
+                } else {
+                    header("Location: index.php?page=ticket_create&type=IMPORT&view=warehouse&msg=error");
+                }
+                exit;
+            }
 
             $details = [];
             if (isset($_POST['variant_id']) && is_array($_POST['variant_id'])) {
                 for ($i = 0; $i < count($_POST['variant_id']); $i++) {
                     $details[] = [
-                        'variant_id' => $_POST['variant_id'][$i],
-                        'quantity' => $_POST['quantity'][$i]
+                        'variant_id'  => $_POST['variant_id'][$i],
+                        'quantity'    => $_POST['quantity'][$i],
+                        'supplier_id' => $_POST['item_supplier_id'][$i] ?? null,
                     ];
                 }
             }
 
-            $result = $this->model->createTicket($ticket_code, $batch_code, $type, $manager_id, $staff_id, $details);
+            $supplier_id = $_POST['supplier_id'] ?? null;
+            $supplier_name = $_POST['supplier_name'] ?? null;
+            $note = $_POST['note'] ?? null;
+            $approved_id = $_POST['approved_id'] ?? null;
+
+            if ($type === 'IMPORT' && $import_view === 'request') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                $buyer_unit = trim($_POST['buyer_unit'] ?? '') ?: 'Cửa hàng Giày';
+                $buyer_address = trim($_POST['buyer_address'] ?? '') ?: '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM';
+                $result = $wfModel->createImportRequest(
+                    $ticket_code,
+                    (int)$manager_id,
+                    !empty($supplier_id) ? (int)$supplier_id : null,
+                    (string)($supplier_name ?? ''),
+                    !empty($approved_id) ? (int)$approved_id : null,
+                    (string)($note ?? ''),
+                    $details,
+                    $buyer_unit,
+                    $buyer_address
+                );
+            } elseif ($type === 'EXPORT' && $import_view === 'request') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                $export_type = trim($_POST['export_type'] ?? 'Xuất kho kiêm vận chuyển nội bộ');
+                $receiver_address = trim($_POST['receiver_address'] ?? '');
+                $result = $wfModel->createExportRequest(
+                    $ticket_code,
+                    (int)$manager_id,
+                    !empty($approved_id) ? (int)$approved_id : null,
+                    $export_type,
+                    $receiver_address,
+                    (string)($note ?? ''),
+                    $details,
+                    !empty($supplier_id) ? (int)$supplier_id : null,
+                    (string)($supplier_name ?? '')
+                );
+            } else {
+                $result = $this->model->createTicket($ticket_code, $batch_code, $type, $manager_id, $staff_id, $details, $supplier_name, $note, $approved_id, $supplier_id);
+            }
 
             if ($result === true) {
-                $loaiPhieu = ($type === 'IMPORT') ? "Nhập kho" : "Xuất kho";
-                $this->triggerPusherNotification($staff_id, "Quản lý vừa giao cho bạn 1 phiếu $loaiPhieu mới!");
-                header("Location: index.php?page=ticket_create&type={$type}&msg=create_success");
+                if ($type === 'EXPORT' && $import_view === 'request') {
+                    try {
+                        $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                        if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                            $pusher = new Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_created', 'ticket_code' => $ticket_code, 'req_type' => 'EXPORT']);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                    header("Location: index.php?page=ticket_create&type=EXPORT&view=request&msg=create_success");
+                } elseif ($type === 'EXPORT') {
+                    $this->triggerPusherNotification($staff_id, "Quản lý vừa giao cho bạn 1 phiếu Xuất kho mới!");
+                    header("Location: index.php?page=ticket_create&type=EXPORT&msg=create_success");
+                } else {
+                    try {
+                        $pusherConfig = require __DIR__ . '/../../config/pusherconfig.php';
+                        if (!empty($pusherConfig['key']) && !empty($pusherConfig['secret']) && !empty($pusherConfig['app_id'])) {
+                            $pusher = new Pusher\Pusher($pusherConfig['key'], $pusherConfig['secret'], $pusherConfig['app_id'], ['cluster' => $pusherConfig['cluster'] ?? 'ap1', 'useTLS' => true]);
+                            $pusher->trigger('warehouse-channel', 'workflow-updated', ['action' => 'import_created', 'ticket_code' => $ticket_code, 'req_type' => 'IMPORT']);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                    header("Location: index.php?page=ticket_create&type=IMPORT&view=request&msg=create_success");
+                }
                 exit;
             } elseif ($result === 'out_of_stock') {
                 header("Location: index.php?page=ticket_create&type={$type}&msg=out_of_stock");
+                exit;
+            } elseif (is_string($result)) {
+                $_SESSION['error'] = $result;
+                header("Location: index.php?page=ticket_create&type={$type}" . ($type === 'IMPORT' ? "&view={$import_view}" : ""));
                 exit;
             } else {
                 header("Location: index.php?page=ticket_create&type={$type}&msg=error");
@@ -262,19 +378,35 @@ class TicketController
             $new_staff_id = $_POST['new_staff_id'];
             $return_type = $_POST['return_type'];
 
-            $old_staff_id = $this->model->updateStaffInTicket($ticket_id, $new_staff_id);
+            if (!empty($_POST['is_request_approver'])) {
+                $ok = $this->model->updateApproverInTicket($ticket_id, $new_staff_id);
+                header("Location: index.php?page=ticket_create&type=IMPORT&view=request&msg=" . ($ok ? 'reassign_success' : 'error'));
+                exit;
+            }
+
+            if ($return_type === 'IMPORT' && strtoupper($_SESSION['role'] ?? '') === 'MANAGER') {
+                $_SESSION['error'] = 'Quản lý không có quyền chỉnh sửa Phiếu nhập kho!';
+                header("Location: index.php?page=ticket_create&type=IMPORT&view=warehouse");
+                exit;
+            }
+
+            $note = isset($_POST['note']) ? trim($_POST['note']) : null;
+            $old_staff_id = $this->model->updateStaffInTicket($ticket_id, $new_staff_id, $note);
+            $viewQuery = ($return_type === 'IMPORT') ? '&view=warehouse' : '';
 
             if ($old_staff_id !== false) {
-                $this->triggerPusherNotification($new_staff_id, "Bạn vừa được bàn giao xử lý 1 phiếu kho mới!");
+                if ($old_staff_id != $new_staff_id) {
+                    $this->triggerPusherNotification($new_staff_id, "Bạn vừa được bàn giao xử lý 1 phiếu kho mới!");
+                }
 
                 if ($old_staff_id && $old_staff_id != $new_staff_id) {
                     $this->triggerPusherSilentUpdate($old_staff_id);
                 }
 
-                header("Location: index.php?page=ticket_create&type={$return_type}&msg=reassign_success");
+                header("Location: index.php?page=ticket_create&type={$return_type}{$viewQuery}&msg=reassign_success");
                 exit;
             } else {
-                header("Location: index.php?page=ticket_create&type={$return_type}&msg=error");
+                header("Location: index.php?page=ticket_create&type={$return_type}{$viewQuery}&msg=error");
                 exit;
             }
         }
@@ -287,8 +419,25 @@ class TicketController
     public function deleteTicket()
     {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $ticket_id = $_POST['ticket_id'];
-            $return_type = $_POST['return_type'];
+            $ticket_id = (int)($_POST['ticket_id'] ?? 0);
+            $return_type = $_POST['return_type'] ?? 'IMPORT';
+
+            // Nếu là phiếu đề nghị nhập/xuất (bảng requests) đang Chờ duyệt -> xóa mềm trên bảng requests
+            if ($return_type === 'IMPORT') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                if ($wfModel->deleteImportRequest($ticket_id)) {
+                    header("Location: index.php?page=ticket_create&type=IMPORT&view=request&msg=delete_success");
+                    exit;
+                }
+            } elseif ($return_type === 'EXPORT') {
+                require_once __DIR__ . '/../models/ImportWorkflowModel.php';
+                $wfModel = new ImportWorkflowModel();
+                if ($wfModel->deleteExportRequest($ticket_id)) {
+                    header("Location: index.php?page=ticket_create&type=EXPORT&view=request&msg=delete_success");
+                    exit;
+                }
+            }
 
             $staff_id_to_refresh = $this->model->softDeleteTicket($ticket_id);
 
@@ -421,7 +570,14 @@ class TicketController
         header('Content-Type: application/json; charset=utf-8');
 
         $ticket_id = $_REQUEST['ticket_id'];
-        $status = $_REQUEST['status'];
+        $rawStatus = $_REQUEST['status'];
+        $map = [
+            'PROCESSING' => 'Đang xử lý',
+            'PAUSED'     => 'Tạm ngừng',
+            'PENDING'    => 'Chờ xử lý',
+            'COMPLETED'  => 'Đã hoàn thành',
+        ];
+        $status = $map[strtoupper(trim((string)$rawStatus))] ?? $rawStatus;
 
         $this->model->updateTicketStatus($ticket_id, $status);
         $this->triggerManagerSync($ticket_id, $status);

@@ -39,9 +39,11 @@ $error = $error ?? '';
             <input type="text" id="searchInput" class="glass-input form-control"
                 placeholder="Nhập ID, Tên..." style="flex: 1; height: 40px;">
 
-            <select id="roleFilter" class="glass-input form-select" style="width: 145px; height: 40px;">
+            <select id="roleFilter" class="glass-input form-select" style="width: 170px; height: 40px;">
                 <option value="">Tất cả vai trò</option>
                 <option value="Admin">Admin</option>
+                <option value="Owner">Owner</option>
+                <option value="Accountant">Accountant</option>
                 <option value="Manager">Manager</option>
                 <option value="Staff">Staff</option>
             </select>
@@ -134,9 +136,11 @@ $error = $error ?? '';
 
                     <label>Vai trò</label>
                     <select name="role">
-                        <option value="staff">Staff</option>
-                        <option value="manager">Manager</option>
-                        <option value="admin">Admin</option>
+                        <option value="staff">Staff (Nhân viên kho)</option>
+                        <option value="manager">Manager (Quản lý kho)</option>
+                        <option value="accountant">Accountant (Kế toán)</option>
+                        <option value="owner">Owner (Chủ cửa hàng)</option>
+                        <option value="admin">Admin (Quản trị viên)</option>
                     </select>
 
                     <div class="form-check mb-3 d-flex align-items-center" style="gap: 10px; margin-top: 15px;">

@@ -25,10 +25,10 @@ $tickets = $tickets ?? [];
 
             <select name="filter_status" class="form-select form-select-sm" style="width: auto;">
                 <option value="">Tất cả trạng thái</option>
-                <option value="PENDING" <?= $filter_status === 'PENDING' ? 'selected' : '' ?>>Chờ xử lý</option>
-                <option value="PROCESSING" <?= $filter_status === 'PROCESSING' ? 'selected' : '' ?>>Đang thực hiện</option>
-                <option value="PAUSED" <?= $filter_status === 'PAUSED' ? 'selected' : '' ?>>Tạm dừng</option>
-                <option value="COMPLETED" <?= $filter_status === 'COMPLETED' ? 'selected' : '' ?>>Đã hoàn tất</option>
+                <option value="Chờ xử lý" <?= $filter_status === 'Chờ xử lý' ? 'selected' : '' ?>>Chờ xử lý</option>
+                <option value="Đang xử lý" <?= $filter_status === 'Đang xử lý' ? 'selected' : '' ?>>Đang thực hiện</option>
+                <option value="Tạm ngừng" <?= $filter_status === 'Tạm ngừng' ? 'selected' : '' ?>>Tạm dừng</option>
+                <option value="Đã hoàn thành" <?= $filter_status === 'Đã hoàn thành' ? 'selected' : '' ?>>Đã hoàn tất</option>
             </select>
 
             <input type="date" name="start_date" class="form-control form-control-sm" style="width: auto;" value="<?= htmlspecialchars($start_date) ?>" title="Từ ngày">
@@ -69,16 +69,16 @@ $tickets = $tickets ?? [];
                                     <td>
                                         <?php
                                         $statusClass = [
-                                            'PENDING' => 'bg-secondary',
-                                            'PROCESSING' => 'bg-warning text-dark',
-                                            'PAUSED' => 'bg-danger',
-                                            'COMPLETED' => 'bg-success'
+                                            'Chờ xử lý' => 'bg-secondary',
+                                            'Đang xử lý' => 'bg-warning text-dark',
+                                            'Tạm ngừng' => 'bg-danger',
+                                            'Đã hoàn thành' => 'bg-success'
                                         ];
                                         $statusText = [
-                                            'PENDING' => 'Chờ xử lý',
-                                            'PROCESSING' => 'Đang làm',
-                                            'PAUSED' => 'Tạm dừng',
-                                            'COMPLETED' => 'Hoàn tất'
+                                            'Chờ xử lý' => 'Chờ xử lý',
+                                            'Đang xử lý' => 'Đang làm',
+                                            'Tạm ngừng' => 'Tạm dừng',
+                                            'Đã hoàn thành' => 'Hoàn tất'
                                         ];
                                         $badgeClass = $statusClass[$t['status']] ?? 'bg-dark';
                                         $label = $statusText[$t['status']] ?? $t['status'];
@@ -90,7 +90,8 @@ $tickets = $tickets ?? [];
                                         <?= $t['completed_at'] ? date('d/m/Y H:i', strtotime($t['completed_at'])) : '--' ?>
                                     </td>
                                     <td class="text-center pe-4">
-                                        <button class="btn btn-outline-dark btn-sm rounded-1 px-3 fw-bold" onclick="viewTicketDetails(<?= $t['ticket_id'] ?>, '<?= $t['ticket_code'] ?>')">
+                                        <button class="btn btn-outline-dark btn-sm rounded-1 px-3 fw-bold"
+                                            onclick="viewTicketDetails(<?= (int)$t['ticket_id'] ?>, <?= htmlspecialchars(json_encode($t['ticket_code']), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($t['status'] ?? ''), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(!empty($t['created_at']) ? date('d/m/Y H:i', strtotime($t['created_at'])) : '-'), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode(!empty($t['completed_at']) ? date('d/m/Y H:i', strtotime($t['completed_at'])) : '-'), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($t['note'] ?? '-'), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($t['ticket_type'] ?? 'IMPORT'), ENT_QUOTES) ?>)">
                                             Xem
                                         </button>
                                     </td>
@@ -111,42 +112,66 @@ $tickets = $tickets ?? [];
     </div>
 </div>
 
+<style>
+    #staffTicketDetailModal .custom-table {
+        font-size: 0.85rem !important;
+    }
+    #staffTicketDetailModal .custom-table th,
+    #staffTicketDetailModal .custom-table td {
+        padding: 0.38rem 0.42rem !important;
+        vertical-align: middle;
+    }
+    #staffTicketDetailModal .custom-table .fs-5 {
+        font-size: 0.95rem !important;
+    }
+    #staffTicketDetailModal .custom-table img {
+        width: 52px !important;
+        height: 52px !important;
+    }
+</style>
 <div class="modal fade" id="staffTicketDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl" style="max-width: 90%;">
         <div class="modal-content">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold text-primary">
-                    <i class="fas fa-file-invoice me-2"></i> Chi tiết phiếu: <span id="modalTicketCode" class="text-dark"></span>
+                    <i class="fas fa-file-invoice me-2"></i> Chi tiết phiếu: <span id="modalTicketCode" class="text-warning"></span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-0">
+                <div id="staffTicketDetailHeaderInfo" class="p-3 small border-bottom" style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15) !important;"></div>
                 <div class="table-responsive">
                     <table class="align-middle mb-0 text-center w-100 custom-table">
                         <thead class="table-dark">
                             <tr>
-                                <th style="width: 10%">Hình ảnh</th>
-                                <th style="width: 10%">Hãng</th>
-                                <th style="width: 20%">Tên sản phẩm</th>
-                                <th style="width: 12%">Phân loại</th>
-                                <th style="width: 8%">Yêu cầu</th>
-                                <th style="width: 8%">Thực tế</th>
-                                <th style="width: 10%">Chênh lệch</th>
-                                <th style="width: 14%">Vị trí</th>
-                                <th style="width: 8%" class="text-center pe-4">Mã QR</th>
+                                <th style="width: 6%">Hình ảnh</th>
+                                <th style="width: 6%">Hãng</th>
+                                <th style="width: 13%">Tên sản phẩm</th>
+                                <th style="width: 9%">Phân loại</th>
+                                <th style="width: 6%">SL yêu cầu</th>
+                                <th style="width: 6%">SL thực tế</th>
+                                <th style="width: 6%">Chênh lệch</th>
+                                <th style="width: 9%" class="text-end">Đơn giá</th>
+                                <th style="width: 9%" class="text-end">Thành tiền</th>
+                                <th style="width: 10%">Vị trí</th>
+                                <th style="width: 14%">Ghi chú</th>
+                                <th id="th_staff_detail_qr_col" style="width: 6%" class="text-center">Mã QR</th>
                             </tr>
                         </thead>
 
                         <tbody id="ticketDetailBody">
                             <tr>
-                                <td colspan="9" class="text-center py-4 text-muted">Đang tải dữ liệu...</td>
+                                <td colspan="12" class="text-center py-4 text-muted">Đang tải dữ liệu...</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
             </div>
-            <div class="modal-footer ">
+            <div class="modal-footer justify-content-end gap-2">
+                <a id="btn_staff_export_pdf" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold d-none">
+                    <i class="fas fa-file-pdf me-1"></i>Xuất PDF
+                </a>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>

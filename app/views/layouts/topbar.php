@@ -1,6 +1,156 @@
 <!-- Dòng này cực kỳ quan trọng để JS lấy được ID nhân viên -->
 <div id="user-context" data-user-id="<?= $_SESSION['user_id'] ?? 0 ?>" class="d-none"></div>
 <link rel="stylesheet" href="assets/css/topbar.css">
+<style>
+    /* Đồng bộ giao diện kính mờ tối (Glassmorphism) cho toàn bộ popup hệ thống */
+    .modal .modal-content {
+        background: rgba(20, 22, 26, 0.82) !important;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    .modal .modal-header,
+    .modal .modal-footer {
+        background: rgba(0, 0, 0, 0.35) !important;
+        border-color: rgba(255, 255, 255, 0.15) !important;
+        color: #ffffff !important;
+    }
+    .modal .modal-footer {
+        justify-content: flex-end !important;
+        gap: 0.5rem;
+    }
+    .modal .modal-header .modal-title {
+        color: #ffffff !important;
+    }
+    .modal .modal-header .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%);
+    }
+    .modal .modal-body {
+        color: #f8f9fa !important;
+    }
+    .modal .modal-body label,
+    .modal .modal-body td {
+        color: #f8f9fa !important;
+    }
+    .modal .modal-body .text-dark:not(.badge):not(.btn),
+    .modal .modal-body .text-muted:not(.badge):not(.btn) {
+        color: rgba(255, 255, 255, 0.8) !important;
+    }
+    .modal .modal-body .bg-light:not(.badge),
+    .modal .modal-body .bg-white:not(.badge):not(.btn):not(img),
+    .modal .modal-body .card,
+    .modal .modal-body .card-header,
+    .modal .modal-body .card-body {
+        background: rgba(255, 255, 255, 0.08) !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+        color: #f8f9fa !important;
+    }
+    .modal .modal-body .table {
+        color: #ffffff !important;
+        --bs-table-bg: transparent;
+        --bs-table-color: #ffffff;
+        --bs-table-hover-color: #ffffff;
+        --bs-table-hover-bg: rgba(255, 255, 255, 0.08);
+        --bs-table-border-color: rgba(255, 255, 255, 0.18);
+    }
+    .modal .modal-body thead th {
+        background: rgba(0, 0, 0, 0.45) !important;
+        color: #ffffff !important;
+    }
+    .modal .modal-body .badge.bg-light {
+        background: rgba(255, 255, 255, 0.16) !important;
+        color: #ffffff !important;
+        border-color: rgba(255, 255, 255, 0.3) !important;
+    }
+    .modal .modal-body .badge.text-dark {
+        color: #212529 !important;
+    }
+    .modal .modal-body .form-control,
+    .modal .modal-body .form-select,
+    .modal .modal-body .input-group-text {
+        background-color: rgba(0, 0, 0, 0.38) !important;
+        color: #ffffff !important;
+        border-color: rgba(255, 255, 255, 0.28) !important;
+    }
+    .modal .modal-body .form-select option {
+        background-color: #1b1e23;
+        color: #ffffff;
+    }
+    .modal .modal-body .form-control::placeholder {
+        color: rgba(255, 255, 255, 0.6) !important;
+    }
+    .modal .modal-body textarea.form-control {
+        min-height: 62px;
+    }
+    .modal .modal-body .list-group-item {
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #ffffff !important;
+        border-color: rgba(255, 255, 255, 0.15) !important;
+    }
+
+    /* Đồng bộ toàn bộ nút trong hệ thống theo kiểu btn btn-outline-dark btn-sm */
+    .btn:not(.btn-close) {
+        padding: 0.25rem 0.5rem !important;
+        font-size: 0.875rem !important;
+        border-radius: 0.25rem !important;
+        color: #212529 !important;
+        background-color: transparent !important;
+        border: 1px solid #212529 !important;
+        transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+    }
+    .btn:not(.btn-close):hover,
+    .btn:not(.btn-close):focus,
+    .btn:not(.btn-close):active,
+    .btn:not(.btn-close).active {
+        color: #ffffff !important;
+        background-color: #212529 !important;
+        border-color: #212529 !important;
+    }
+    .btn:not(.btn-close):disabled,
+    .btn:not(.btn-close).disabled {
+        opacity: 0.55;
+        pointer-events: none;
+    }
+    /* Giữ độ tương phản rõ ràng cho nút bên trong popup nền kính mờ tối */
+    .modal .btn:not(.btn-close) {
+        color: #ffffff !important;
+        background-color: transparent !important;
+        border: 1px solid rgba(255, 255, 255, 0.7) !important;
+    }
+    .modal .btn:not(.btn-close):hover,
+    .modal .btn:not(.btn-close):focus,
+    .modal .btn:not(.btn-close):active {
+        color: #212529 !important;
+        background-color: #ffffff !important;
+        border-color: #ffffff !important;
+    }
+    /* Đồng bộ các tab bên trong popup (nhập kho / xuất kho / toàn hệ thống) theo kiểu outline-sm */
+    .modal .nav-tabs,
+    .modal .nav-pills {
+        border-bottom-color: rgba(255, 255, 255, 0.18) !important;
+        gap: 0.35rem;
+    }
+    .modal .nav-tabs .nav-link,
+    .modal .nav-pills .nav-link {
+        padding: 0.25rem 0.6rem !important;
+        font-size: 0.875rem !important;
+        border-radius: 0.25rem !important;
+        color: #ffffff !important;
+        background-color: transparent !important;
+        border: 1px solid rgba(255, 255, 255, 0.7) !important;
+        transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+    }
+    .modal .nav-tabs .nav-link:hover,
+    .modal .nav-tabs .nav-link.active,
+    .modal .nav-pills .nav-link:hover,
+    .modal .nav-pills .nav-link.active {
+        color: #212529 !important;
+        background-color: #ffffff !important;
+        border-color: #ffffff !important;
+    }
+</style>
 
 <?php
 $cModel = new CategoryModel();
@@ -420,7 +570,16 @@ $allCategories = $cModel->getAll();
                             </tr>
                             <tr>
                                 <th class="ps-3">Quyền hạn</th>
-                                <td><span class="badge "><?= $uData['role'] === 'MANAGER' ? 'QUẢN LÝ KHU VỰC' : 'NHÂN VIÊN KHO' ?></span></td>
+                                <td><span class="badge bg-dark"><?php
+                                    $roleLabels = [
+                                        'ADMIN' => 'QUẢN TRỊ VIÊN',
+                                        'OWNER' => 'CHỦ CỬA HÀNG',
+                                        'ACCOUNTANT' => 'KẾ TOÁN',
+                                        'MANAGER' => 'QUẢN LÝ KHO',
+                                        'STAFF' => 'NHÂN VIÊN KHO',
+                                    ];
+                                    echo $roleLabels[strtoupper($uData['role'] ?? '')] ?? htmlspecialchars($uData['role'] ?? '');
+                                ?></span></td>
                             </tr>
                             <tr>
                                 <th class="ps-3">Số điện thoại liên hệ</th>
@@ -577,7 +736,7 @@ $__highPct = $__rawHigh > 1 ? $__rawHigh : $__rawHigh * 100;
         high_similarity: <?= $__highPct ?>
     };
 </script>
-<script src="assets/js/import.js"></script>
+<script src="assets/js/import.js?v=<?= time() ?>"></script>
 <script src="assets/js/export.js?v=<?= filemtime(__DIR__ . '/../../../public/assets/js/export.js') ?>"></script>
 <script src="assets/js/profile.js"></script>
 <script src="assets/js/topbar.js"></script>
