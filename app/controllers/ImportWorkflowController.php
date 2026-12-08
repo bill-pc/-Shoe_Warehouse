@@ -1162,7 +1162,7 @@ class ImportWorkflowController
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Phiếu nhập kho <?= htmlspecialchars($tk['ticket_code']) ?></title>
+    <title><?= (strtoupper($tk['ticket_type'] ?? 'IMPORT') === 'EXPORT' ? 'Phiếu xuất kho ' : 'Phiếu nhập kho ') . htmlspecialchars($tk['ticket_code']) ?></title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         @page { size: A4; margin: 14mm; }
@@ -1199,16 +1199,24 @@ class ImportWorkflowController
                     <div><strong>Trạng thái:</strong> <?= htmlspecialchars($tk['status'] ?? '-') ?></div>
                 </td>
                 <td style="width: 40%; vertical-align: top;">
-                    <div><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($po['buyer_unit'] ?? $tk['buyer_unit'] ?? 'Cửa hàng Giày') ?></div>
-                    <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['buyer_address'] ?? $tk['buyer_address'] ?? '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></div>
-                    <div><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($po['supplier_name'] ?? $tk['supplier_name'] ?? '-') ?></div>
-                    <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['supplier_address'] ?? $tk['supplier_address'] ?? '-') ?></div>
+                    <?php if ($isExpPdf): ?>
+                        <div><strong>Loại xuất kho:</strong> <?= htmlspecialchars($tk['export_type'] ?? '-') ?></div>
+                        <div><strong>Địa chỉ người nhận:</strong> <?= htmlspecialchars($tk['receiver_address'] ?? '-') ?></div>
+                        <?php if (!empty($tk['supplier_name'])): ?>
+                            <div><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($tk['supplier_name']) ?></div>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <div><strong>Đơn vị mua hàng:</strong> <?= htmlspecialchars($po['buyer_unit'] ?? $tk['buyer_unit'] ?? 'Cửa hàng Giày') ?></div>
+                        <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['buyer_address'] ?? $tk['buyer_address'] ?? '12 Nguyễn Văn Bảo, P. Hạnh Thông, TP.HCM') ?></div>
+                        <div><strong>Nhà cung cấp:</strong> <?= htmlspecialchars($po['supplier_name'] ?? $tk['supplier_name'] ?? '-') ?></div>
+                        <div><strong>Địa chỉ:</strong> <?= htmlspecialchars($po['supplier_address'] ?? $tk['supplier_address'] ?? '-') ?></div>
+                    <?php endif; ?>
                 </td>
                 <td style="width: 32%; vertical-align: top;">
-                    <div><strong>Người tạo phiếu nhập:</strong> <?= htmlspecialchars($tk['accountant_name'] ?? $tk['manager_name'] ?? '-') ?></div>
-                    <div><strong>Người phụ trách nhập:</strong> <?= htmlspecialchars($tk['staff_name'] ?? '-') ?></div>
+                    <div><strong><?= $isExpPdf ? 'Người tạo phiếu xuất:' : 'Người tạo phiếu nhập:' ?></strong> <?= htmlspecialchars($tk['accountant_name'] ?? $tk['manager_name'] ?? '-') ?></div>
+                    <div><strong><?= $isExpPdf ? 'Người phụ trách xuất:' : 'Người phụ trách nhập:' ?></strong> <?= htmlspecialchars($tk['staff_name'] ?? '-') ?></div>
                     <div><strong>Ngày tạo:</strong> <?= !empty($tk['created_at']) ? date('d/m/Y', strtotime($tk['created_at'])) : '-' ?></div>
-                    <div><strong>Ngày nhập:</strong> <?= !empty($tk['completed_at']) ? date('d/m/Y', strtotime($tk['completed_at'])) : '-' ?></div>
+                    <div><strong><?= $isExpPdf ? 'Ngày xuất:' : 'Ngày nhập:' ?></strong> <?= !empty($tk['completed_at']) ? date('d/m/Y', strtotime($tk['completed_at'])) : '-' ?></div>
                 </td>
             </tr>
         </table>
@@ -1269,7 +1277,7 @@ class ImportWorkflowController
     <script>
         function downloadImpPdf() {
             const el = document.getElementById('imp-pdf-content');
-            const filename = <?= json_encode('Phiếu nhập kho ' . $tk['ticket_code'] . '.pdf', JSON_UNESCAPED_UNICODE) ?>;
+            const filename = <?= json_encode(($isExpPdf ? 'Phiếu xuất kho ' : 'Phiếu nhập kho ') . $tk['ticket_code'] . '.pdf', JSON_UNESCAPED_UNICODE) ?>;
             if (typeof html2pdf !== 'undefined') {
                 html2pdf().set({ margin: 10, filename: filename, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from(el).save();
             } else {

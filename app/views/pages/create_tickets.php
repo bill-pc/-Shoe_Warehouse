@@ -1104,7 +1104,7 @@ foreach ($suggestions as $s) {
 
             </div>
             <div class="modal-footer justify-content-end gap-2">
-                <?php if ($type === 'IMPORT' && $importView === 'warehouse'): ?>
+                <?php if ($importView === 'warehouse'): ?>
                     <a id="btn_export_import_ticket_pdf" href="#" target="_blank" class="btn btn-sm btn-outline-light fw-bold d-none">
                         <i class="fas fa-file-pdf me-1"></i>Xuất PDF
                     </a>
