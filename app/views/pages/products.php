@@ -76,8 +76,8 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
 
 
                                 <!-- Nút sửa góc trên bên phải card ảnh -->
-                                <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 d-flex align-items-center justify-content-center shadow-sm"
-                                    style="width: 72px; height: 28px; border: 1px solid #000000; z-index: 10;  color: #000000; font-size: 9px; font-weight: 700; border-radius: 20px; letter-spacing: 0.5px; transition: all 0.2s;"
+                                <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 d-inline-flex align-items-center justify-content-center shadow-sm"
+                                    style="width: auto; height: auto; padding: 5px 10px; border: 1px solid #000000; z-index: 10; color: #000000; font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; border-radius: 20px; letter-spacing: 0.4px; transition: all 0.2s;"
                                     onclick="document.getElementById('input-avatar-<?= $pro['product_id'] ?>').click();"
                                     title="Thay đổi ảnh đại diện (Gọi AI sinh Vector mới)">
                                     SỬA ẢNH
@@ -264,7 +264,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
 
                                                                     <div class="text-end mt-3 border-top pt-3">
                                                                         <button type="button" class="btn btn-secondary btn-sm rounded-pill px-4 me-2" onclick="closeMoveMap(<?= $vid ?>)">Hủy</button>
-                                                                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-bold" id="btnConfirmMove-<?= $vid ?>" onclick="executeVisualMove(<?= $vid ?>)" disabled>
+                                                                        <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-4 fw-bold" style="background: transparent; color: #000000; border: 1px solid #000000;" id="btnConfirmMove-<?= $vid ?>" onclick="executeVisualMove(<?= $vid ?>)" disabled>
                                                                             <i class="fas fa-check me-1"></i> Xác nhận Điều Chuyển
                                                                         </button>
                                                                     </div>
