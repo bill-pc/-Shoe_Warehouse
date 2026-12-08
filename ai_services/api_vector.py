@@ -1,3 +1,4 @@
+import base64
 import io
 import logging
 import os
@@ -128,11 +129,21 @@ def scan_image():
 
             clean_img = clean_and_remove_background_from_bytes(image_bytes)
             vector = model.encode(clean_img).tolist()
+
+            # Trả kèm ảnh đã tách nền (base64) để Render ghi đè ảnh sạch nền trắng lên server
+            out_buf = io.BytesIO()
+            if ext == '.png':
+                clean_img.save(out_buf, format="PNG")
+            else:
+                clean_img.save(out_buf, format="JPEG", quality=92)
+            cleaned_b64 = base64.b64encode(out_buf.getvalue()).decode('ascii')
+
             return jsonify({
                 "status": "success",
                 "vector": vector,
                 "embedding_dimension": len(vector),
                 "temp_image": os.path.basename(file.filename),
+                "cleaned_image_base64": cleaned_b64,
             })
 
         # Chế độ 2: Nhận JSON image_path (tương thích ngược cho local XAMPP)
