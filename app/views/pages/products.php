@@ -209,16 +209,16 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
                                                         <td class="text-center pe-4">
                                                             <div class="d-flex justify-content-center gap-2 align-items-center">
 
-                                                                <?php if ($_SESSION['role'] === 'MANAGER'): ?>
+                                                                <?php if (in_array($_SESSION['role'], ['MANAGER', 'STAFF'], true) && !empty($locs)): ?>
                                                                     <!-- chuyển vị trí -->
-                                                                    <?php $is_active = ($var['variant_status'] === 't' || $var['variant_status'] === true || $var['variant_status'] === '1'); ?>
+                                                                    <button type="button" class="btn btn-sm btn-outline-primary" title="Điều chuyển nội bộ"
+                                                                        onclick="toggleMoveMap(<?= $vid ?>, '<?= $var['sku'] ?>', '<?= $locsBase64 ?>')">
+                                                                        <i class="fas fa-exchange-alt"></i>
+                                                                    </button>
+                                                                <?php endif; ?>
 
-                                                                    <?php if (!empty($locs)): ?>
-                                                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Điều chuyển nội bộ"
-                                                                            onclick="toggleMoveMap(<?= $vid ?>, '<?= $var['sku'] ?>', '<?= $locsBase64 ?>')">
-                                                                            <i class="fas fa-exchange-alt"></i>
-                                                                        </button>
-                                                                    <?php endif; ?>
+                                                                <?php if ($_SESSION['role'] === 'MANAGER'): ?>
+                                                                    <?php $is_active = ($var['variant_status'] === 't' || $var['variant_status'] === true || $var['variant_status'] === '1'); ?>
 
                                                                     <!-- tạm ngưng biến thể -->
                                                                     <form action="index.php?page=products&action=toggle_variant_status" method="POST" class="m-0"
@@ -264,7 +264,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
 
                                                                     <div class="text-end mt-3 border-top pt-3">
                                                                         <button type="button" class="btn btn-secondary btn-sm rounded-pill px-4 me-2" onclick="closeMoveMap(<?= $vid ?>)">Hủy</button>
-                                                                        <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-4 fw-bold" style="background: transparent; color: #000000; border: 1px solid #000000;" id="btnConfirmMove-<?= $vid ?>" onclick="executeVisualMove(<?= $vid ?>)" disabled>
+                                                                        <button type="button" class="btn btn-sm rounded-pill px-4 fw-bold" style="background: transparent !important; color: #000000 !important; border: 1px solid #000000 !important;" id="btnConfirmMove-<?= $vid ?>" onclick="executeVisualMove(<?= $vid ?>)" disabled>
                                                                             <i class="fas fa-check me-1"></i> Xác nhận Điều Chuyển
                                                                         </button>
                                                                     </div>

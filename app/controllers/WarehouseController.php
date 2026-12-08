@@ -299,9 +299,9 @@ class WarehouseController
         if (ob_get_length()) ob_clean();
         header('Content-Type: application/json');
 
-        // Chặn quyền truy cập nếu không phải Manager
-        if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'MANAGER') {
-            echo json_encode(['status' => 'error', 'message' => 'Từ chối truy cập! Chỉ Quản lý mới được thao tác kệ hàng.']);
+        // Cho phép Quản lý và Nhân viên kho điều chuyển vị trí hàng hóa
+        if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], ['MANAGER', 'STAFF'], true)) {
+            echo json_encode(['status' => 'error', 'message' => 'Từ chối truy cập! Chỉ Quản lý hoặc Nhân viên kho mới được điều chuyển hàng hóa.']);
             exit;
         }
 
