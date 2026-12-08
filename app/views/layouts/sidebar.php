@@ -79,10 +79,10 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                 </li>
             <?php endif; ?>
 
-            <?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
-                <li class="<?= $page === 'categories' ? 'active' : '' ?>">
+            <?php if (in_array($currentRole, ['MANAGER', 'STAFF', 'OWNER'], true)): ?>
+                <li class="<?= in_array($page, ['categories', 'products'], true) ? 'active' : '' ?>">
                     <a href="index.php?page=categories">
-                        <?= ($currentRole === 'MANAGER') ? 'Quản lý danh mục' : 'Quản lý sản phẩm' ?>
+                        <?= ($currentRole === 'MANAGER') ? 'Quản lý danh mục' : (($currentRole === 'OWNER') ? 'Danh mục & Sản phẩm' : 'Quản lý sản phẩm') ?>
                     </a>
                 </li>
             <?php endif; ?>
@@ -283,7 +283,7 @@ if ($currentRole === 'ACCOUNTANT' && function_exists('getConnection')) {
                 </li>
             <?php endif; ?>
 
-            <?php if (in_array($currentRole, ['MANAGER', 'STAFF'], true)): ?>
+            <?php if (in_array($currentRole, ['MANAGER', 'STAFF', 'OWNER'], true)): ?>
                 <li class="<?= $page === 'warehouse_map' ? 'active' : '' ?>">
                     <a href="index.php?page=warehouse_map">
                         <?= ($currentRole === 'MANAGER') ? 'Quản lý kệ' : 'Xem vị trí kệ hàng' ?>

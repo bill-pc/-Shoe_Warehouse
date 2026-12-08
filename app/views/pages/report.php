@@ -533,10 +533,15 @@ $summary_data = $summary_data ?? [];
                             data-status="<?= htmlspecialchars($var['status_code'] ?? 'INSUFFICIENT_DATA') ?>"
                             data-stock="<?= (int)$var['stock'] ?>">
                             <td class="text-center">
-                                <img src="assets/img_product/<?= htmlspecialchars(!empty($var['product_image']) ? $var['product_image'] : 'default_shoe.png') ?>"
+                                <?php
+                                $rawImg = trim((string)($var['product_image'] ?? ''));
+                                $imgFile = $rawImg !== '' ? basename(str_replace('\\', '/', $rawImg)) : 'default_shoe.png';
+                                ?>
+                                <img src="assets/img_product/<?= htmlspecialchars(rawurlencode($imgFile)) ?>"
                                      alt="<?= htmlspecialchars($var['product_name']) ?>"
                                      class="rounded border bg-white"
-                                     style="width: 48px; height: 48px; object-fit: contain;">
+                                     style="width: 48px; height: 48px; object-fit: contain;"
+                                     onerror="this.onerror=null; this.src='assets/img_product/default_shoe.png';">
                             </td>
                             <td class="text-center fw-bold text-secondary"><?= htmlspecialchars($var['sku'] ?? 'N/A') ?></td>
                             <td>
