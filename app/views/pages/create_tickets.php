@@ -1093,7 +1093,7 @@ foreach ($suggestions as $s) {
                                 <th style="width: 9%" class="text-end">Thành tiền</th>
                                 <th style="width: 10%">Vị trí</th>
                                 <th style="width: 14%">Ghi chú</th>
-                                <th id="th_detail_qr_col" style="width: 6%" class="text-center">Mã QR</th>
+                                <th id="th_detail_qr_col" style="width: 6%" class="text-center d-none">Mã QR</th>
                             </tr>
                         </thead>
 

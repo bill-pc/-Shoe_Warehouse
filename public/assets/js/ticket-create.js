@@ -436,11 +436,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     pdfExportBtn.classList.remove('d-none');
                 }
                 const isCompleted = (ticketStatus === 'Đã hoàn thành');
+                const isWarehouseTicket = !/^DN/i.test(String(ticketCode || '').trim());
+                const showQrCol = isCompleted && isWarehouseTicket;
                 const qrTh = document.getElementById('th_detail_qr_col');
-                if (qrTh) qrTh.classList.toggle('d-none', !isCompleted);
+                if (qrTh) qrTh.classList.toggle('d-none', !showQrCol);
 
                 const tbody = document.getElementById('detailModalBody');
-                tbody.innerHTML = `<tr><td colspan="${isCompleted ? 12 : 11}" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="${showQrCol ? 12 : 11}" class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-primary"></i><br>Đang tải dữ liệu...</td></tr>`;
 
                 fetch(`index.php?page=tickets&action=get_ticket_details&ticket_id=${ticketId}`)
                     .then(res => res.json())
@@ -579,7 +581,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                             ${noteHtml}
                                         </div>
                                     </td>
-                                    ${isCompleted ? `
+                                    ${showQrCol ? `
                                     <td class="text-center pe-4">
                                         <button type="button" class="btn btn-sm btn-outline-dark"
                                             onclick="printImportTicketQR('${item.sku || ''}', '${item.product_name.replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${item.color}', '${item.size}', '${item.variant_id}', '${item.import_date || ''}', '${item.staff_id || ''}', '${(item.staff_name || '').replace(/'/g, "\\'").replace(/"/g, '\\"')}', '${ticketId}', '${ticketCode}')"
@@ -601,7 +603,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <td></td>
                                 <td></td>
                                 <td class="text-end fw-bold text-warning">${grandTotal.toLocaleString('vi-VN')} đ</td>
-                                <td colspan="${isCompleted ? 3 : 2}"></td>
+                                <td colspan="${showQrCol ? 3 : 2}"></td>
                             </tr>
                         `;
                     })
