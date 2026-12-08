@@ -77,7 +77,7 @@ $cat = $cat ?? ['categoryName' => 'Chưa rõ'];
 
                                 <!-- Nút sửa góc trên bên phải card ảnh -->
                                 <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 d-flex align-items-center justify-content-center shadow-sm"
-                                    style="width: 72px; height: 28px; border: 1px solid #000000; z-index: 10;  color: #000000; font-size: 11px; font-weight: 700; border-radius: 20px; letter-spacing: 0.5px; transition: all 0.2s;"
+                                    style="width: 72px; height: 28px; border: 1px solid #000000; z-index: 10;  color: #000000; font-size: 9px; font-weight: 700; border-radius: 20px; letter-spacing: 0.5px; transition: all 0.2s;"
                                     onclick="document.getElementById('input-avatar-<?= $pro['product_id'] ?>').click();"
                                     title="Thay đổi ảnh đại diện (Gọi AI sinh Vector mới)">
                                     SỬA ẢNH

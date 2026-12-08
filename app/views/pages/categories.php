@@ -62,8 +62,8 @@
                             </form>
 
                             <!-- Nút sửa ảnh ở góc trên bên phải card ảnh giống sản phẩm -->
-                            <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 d-flex align-items-center justify-content-center shadow-sm"
-                                style="width: 72px; height: 28px; border: 1px solid #000000; z-index: 10; color: #000000; font-size: 9px; font-weight: 700; border-radius: 20px; letter-spacing: 0.5px; transition: all 0.2s;"
+                            <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 d-inline-flex align-items-center justify-content-center shadow-sm"
+                                style="width: auto; height: auto; padding: 5px 10px; border: 1px solid #000000; z-index: 10; color: #000000; font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; border-radius: 20px; letter-spacing: 0.4px; transition: all 0.2s;"
                                 onclick="document.getElementById('input-logo-<?= $cat['category_id'] ?>').click();"
                                 title="Thay đổi logo danh mục">
                                 SỬA ẢNH
