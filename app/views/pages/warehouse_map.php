@@ -138,7 +138,8 @@
                                     foreach ($groupedShoes as $v_id => $qty) {
                                         $shoeData = $vDict[$v_id] ?? null;
                                         if ($shoeData) {
-                                            $imgPath = "assets/img_product/" . htmlspecialchars($shoeData['product_image']);
+                                            require_once __DIR__ . '/../../helpers/ImageHelper.php';
+                                            $imgPath = htmlspecialchars(resolveAssetUrl($shoeData['product_image'] ?? '', 'assets/img_product/', 'default_shoe.png'));
                                             $proId = $shoeData['product_id'] ?? 0;
                                             $catId = $shoeData['category_id'] ?? 0;
                                             $targetLink = "index.php?page=products&category_id={$catId}&open_modal={$proId}&highlight_vid={$v_id}";
@@ -241,8 +242,14 @@
 </div>
 
 <script>
+    let mobileShelfAlertTimer = null;
+
     function closeMobileShelfAlert() {
         const box = document.getElementById('mobileShelfAlert');
+        if (mobileShelfAlertTimer) {
+            clearTimeout(mobileShelfAlertTimer);
+            mobileShelfAlertTimer = null;
+        }
         if (box) box.classList.remove('show');
     }
 
@@ -256,13 +263,22 @@
         if (cell) {
             const pop = cell.querySelector('.popover-inventory');
             if (pop) {
-                body.innerHTML = pop.innerHTML;
-                box.classList.add('show');
+                if (mobileShelfAlertTimer) clearTimeout(mobileShelfAlertTimer);
+                if (box.classList.contains('show')) {
+                    box.classList.remove('show');
+                    mobileShelfAlertTimer = setTimeout(function () {
+                        body.innerHTML = pop.innerHTML;
+                        box.classList.add('show');
+                    }, 180);
+                } else {
+                    body.innerHTML = pop.innerHTML;
+                    box.classList.add('show');
+                }
             }
             return;
         }
         if (!e.target.closest('#mobileShelfAlert')) {
-            box.classList.remove('show');
+            closeMobileShelfAlert();
         }
     });
 </script>
