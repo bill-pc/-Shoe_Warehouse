@@ -1032,4 +1032,24 @@ class ReportModel
             'by_variant'       => $resVar ? (pg_fetch_all($resVar) ?: []) : [],
         ];
     }
+
+    /**
+     * THỐNG KÊ TỔNG QUAN NHÂN SỰ CHO DASHBOARD ADMIN
+     */
+    public function getHrSummaryStats(): array
+    {
+        $sql = "SELECT
+                    COUNT(*) AS total_users,
+                    COUNT(*) FILTER (WHERE status = true) AS active_users,
+                    COUNT(*) FILTER (WHERE status = false OR status IS NULL) AS inactive_users
+                FROM users
+                WHERE is_deleted = false";
+        $res = pg_query($this->conn, $sql);
+        $row = $res ? (pg_fetch_assoc($res) ?: []) : [];
+        return [
+            'total_users'    => (int)($row['total_users'] ?? 0),
+            'active_users'   => (int)($row['active_users'] ?? 0),
+            'inactive_users' => (int)($row['inactive_users'] ?? 0),
+        ];
+    }
 }

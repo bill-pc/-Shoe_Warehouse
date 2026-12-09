@@ -4,6 +4,42 @@
 
 <?php include __DIR__ . '/../layouts/topbar.php'; ?>
 
+<?php $isAdminDash = (strtoupper($_SESSION['role'] ?? '') === 'ADMIN'); ?>
+
+<?php if ($isAdminDash): ?>
+    <h1>Tổng quan Nhân sự</h1>
+    <p class="text-muted mb-4">Thống kê tình trạng tài khoản nhân sự trong hệ thống</p>
+
+    <?php $hr_stats = $hr_stats ?? ['total_users' => 0, 'active_users' => 0, 'inactive_users' => 0]; ?>
+    <div class="d-flex flex-wrap gap-3 mb-4 cards">
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=employees" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-primary border-4 h-100">
+                    <p class="mb-1 text-secondary">Tổng nhân viên</p>
+                    <h5 class="mb-0 text-dark"><?= number_format((int)$hr_stats['total_users']) ?> nhân viên</h5>
+                </div>
+            </a>
+        </div>
+
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=employees" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-success border-4 h-100">
+                    <p class="mb-1 text-secondary">Tổng nhân viên hoạt động</p>
+                    <h5 class="mb-0 text-success"><?= number_format((int)$hr_stats['active_users']) ?> nhân viên</h5>
+                </div>
+            </a>
+        </div>
+
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=employees" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-danger border-4 h-100">
+                    <p class="mb-1 text-secondary">Tổng nhân viên đã ngừng</p>
+                    <h5 class="mb-0 text-danger"><?= number_format((int)$hr_stats['inactive_users']) ?> nhân viên</h5>
+                </div>
+            </a>
+        </div>
+    </div>
+<?php else: ?>
 <h1>Tổng quan Kho</h1>
 <p class="text-muted mb-4">Dữ liệu cập nhật thời gian thực</p>
 
@@ -36,6 +72,7 @@
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <div class="modal fade" id="detailModal" tabindex="-1">
     <div class="modal-dialog modal-lg">

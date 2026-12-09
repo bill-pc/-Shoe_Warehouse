@@ -53,7 +53,12 @@ class ReportController
         ];
 
 
-        // 2. Nếu là Manager, lấy thêm dữ liệu phân tích
+        // 2. Nếu là ADMIN, lấy thống kê tổng quan nhân sự
+        if ($role === 'ADMIN') {
+            $data['hr_stats'] = $this->reportModel->getHrSummaryStats();
+        }
+
+        // 3. Nếu là Manager, lấy thêm dữ liệu phân tích
         if ($role === 'MANAGER') {
             $data['top_selling']   = $this->reportModel->getTopSelling(4);
             $data['heatmap']       = $this->reportModel->getHeatmapData();

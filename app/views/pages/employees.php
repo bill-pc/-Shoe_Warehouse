@@ -58,24 +58,40 @@ $error = $error ?? '';
     </div>
 
     <!-- BẢNG NHÂN VIÊN -->
+    <div class="table-responsive">
     <table class="employees-table" id="employeesTable">
         <thead>
             <tr>
-                <th>ID</th>
+                <th>Mã nhân viên</th>
                 <th>Họ tên</th>
                 <th>Vai trò</th>
+                <th>Thời gian tạo</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
             </tr>
         </thead>
         <tbody>
+            <?php
+            $roleStyles = [
+                'ADMIN'      => 'background: #fde8e8; color: #b91c1c; border: 1px solid #f8b4b4;',
+                'OWNER'      => 'background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe;',
+                'MANAGER'    => 'background: #e7f1ff; color: #1d4ed8; border: 1px solid #93c5fd;',
+                'ACCOUNTANT' => 'background: #fef3c7; color: #b45309; border: 1px solid #fcd34d;',
+                'STAFF'      => 'background: #e6f4ea; color: #15803d; border: 1px solid #86efac;',
+            ];
+            ?>
             <?php if (!empty($users)): ?>
-                <?php foreach ($users as $user): ?>
+                <?php foreach ($users as $user):
+                    $roleUpper = strtoupper(trim((string)($user['role'] ?? '')));
+                    $roleCss = $roleStyles[$roleUpper] ?? 'background: #f3f4f6; color: #374151; border: 1px solid #d1d5db;';
+                    $createdDisplay = !empty($user['created_at']) ? date('d/m/Y H:i', strtotime($user['created_at'])) : '-';
+                ?>
                     <!-- Thêm class employee-row để JS dễ tìm -->
                     <tr class="employee-row">
                         <td class="col-id"><?= $user['user_id'] ?></td>
                         <td class="col-name"><?= htmlspecialchars($user['full_name']) ?></td>
-                        <td class="col-role"><span class="badge" style="color: #374151;"><?= ucfirst($user['role']) ?></span></td>
+                        <td class="col-role"><span class="badge fw-semibold px-2 py-1" style="<?= $roleCss ?>"><?= ucfirst(strtolower($roleUpper)) ?></span></td>
+                        <td class="text-muted small"><?= htmlspecialchars($createdDisplay) ?></td>
                         <td>
                             <?php $isActive = ($user['status'] === 't' || $user['status'] === true || $user['status'] == 1); ?>
                             <span class="badge <?= $isActive ? 'active' : 'inactive' ?>">
@@ -109,10 +125,11 @@ $error = $error ?? '';
             <?php endif; ?>
             <!-- Dòng báo lỗi khi tìm không thấy (Mặc định ẩn) -->
             <tr id="noResultRow" style="display: none;">
-                <td colspan="5" class="text-center py-4 fw-bold text-muted">Không tìm thấy nhân viên nào phù hợp!</td>
+                <td colspan="6" class="text-center py-4 fw-bold text-muted">Không tìm thấy nhân viên nào phù hợp!</td>
             </tr>
         </tbody>
     </table>
+    </div>
 </div>
 
 <div class="modal fade" id="addModal" tabindex="-1" aria-hidden="true">

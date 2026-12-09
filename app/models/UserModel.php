@@ -54,7 +54,9 @@ class UserModel
             $params[] = strtoupper($role);
         }
 
-        $sql .= " ORDER BY user_id ASC";
+        // Bản thân luôn ở hàng đầu tiên, các hàng tiếp theo sắp xếp theo Mã nhân viên (user_id ASC)
+        $currentUid = (int)($_SESSION['user_id'] ?? 0);
+        $sql .= " ORDER BY (CASE WHEN user_id = {$currentUid} THEN 0 ELSE 1 END) ASC, user_id ASC";
 
         if (empty($params)) {
             $result = pg_query($this->conn, $sql);
