@@ -421,9 +421,17 @@ $__curUserId = (int)($_SESSION['user_id'] ?? 0);
         if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
         return false;
     };
+    document.addEventListener('submit', function() { window.__formSubmitting = true; }, true);
+
     const softReloadIfOn = (pages) => {
+        if (window.__formSubmitting) return;
+        if (document.querySelector('.alert-success, .alert-danger')) return;
         if (pages.includes(curPage) && !isUserBusy()) {
-            setTimeout(() => window.location.reload(), 400);
+            setTimeout(() => {
+                if (!window.__formSubmitting && !document.querySelector('.alert-success, .alert-danger')) {
+                    window.location.reload();
+                }
+            }, 400);
         }
     };
 
