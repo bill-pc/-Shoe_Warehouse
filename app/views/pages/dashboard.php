@@ -88,7 +88,37 @@
     </div>
 </div>
 
-<?php if (strtoupper($_SESSION['role'] ?? '') === 'MANAGER'): ?>
+<?php if (in_array(strtoupper($_SESSION['role'] ?? ''), ['OWNER', 'ACCOUNTANT'], true)): ?>
+    <?php $finDash = $financial_stats ?? ['total_stock_value' => 0, 'period_import_value' => 0, 'period_export_value' => 0]; ?>
+    <div class="d-flex flex-wrap gap-3 mb-4 cards">
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=report" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-primary border-4 h-100">
+                    <p class="mb-1 text-secondary">Tổng giá trị tồn kho</p>
+                    <h5 class="mb-0 text-dark"><?= number_format((float)$finDash['total_stock_value'], 0, ',', '.') ?> đ</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=report" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-success border-4 h-100">
+                    <p class="mb-1 text-secondary">Tiền nhập kho (Tháng này)</p>
+                    <h5 class="mb-0 text-success"><?= number_format((float)$finDash['period_import_value'], 0, ',', '.') ?> đ</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=report" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-danger border-4 h-100">
+                    <p class="mb-1 text-secondary">Tiền xuất kho (Tháng này)</p>
+                    <h5 class="mb-0 text-danger"><?= number_format((float)$finDash['period_export_value'], 0, ',', '.') ?> đ</h5>
+                </div>
+            </a>
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if (in_array(strtoupper($_SESSION['role'] ?? ''), ['MANAGER', 'OWNER'], true)): ?>
     <!-- HÀNG BIỂU ĐỒ & TOP BÁN CHẠY -->
     <div class="row g-3 mb-4">
         <!-- TOP BÁN CHẠY -->

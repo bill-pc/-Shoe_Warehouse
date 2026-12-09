@@ -68,8 +68,13 @@ class ReportController
             $data['accountant_dash_stats'] = $this->reportModel->getAccountantDashboardStats();
         }
 
-        // 3. Nếu là Manager, lấy thêm dữ liệu phân tích
-        if ($role === 'MANAGER') {
+        // 2d. Nếu là ACCOUNTANT hoặc OWNER, lấy thống kê tài chính (tồn kho, tiền nhập, tiền xuất tháng này)
+        if (in_array($role, ['ACCOUNTANT', 'OWNER'], true)) {
+            $data['financial_stats'] = $this->reportModel->getFinancialStats(date('Y-m-01'), date('Y-m-d'));
+        }
+
+        // 3. Nếu là Manager hoặc Owner, lấy thêm dữ liệu phân tích
+        if (in_array($role, ['MANAGER', 'OWNER'], true)) {
             $data['top_selling']   = $this->reportModel->getTopSelling(4);
             $data['heatmap']       = $this->reportModel->getHeatmapData();
             $data['monthly_trend'] = $this->reportModel->getMonthlyTrend();
