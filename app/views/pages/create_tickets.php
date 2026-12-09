@@ -25,11 +25,19 @@ foreach ($suggestions as $s) {
 ?>
 
 <?php if (!empty($_SESSION['success'])): ?>
-    <script>window.addEventListener('load', () => setTimeout(() => alert(<?= json_encode($_SESSION['success']) ?>), 150));</script>
+    <div class="alert alert-success alert-dismissible fade show py-2 mb-3" role="alert">
+        <i class="fas fa-check-circle me-1"></i><?= htmlspecialchars($_SESSION['success']) ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+    <script>document.addEventListener('DOMContentLoaded', () => alert(<?= json_encode($_SESSION['success']) ?>));</script>
     <?php unset($_SESSION['success']); ?>
 <?php endif; ?>
 <?php if (!empty($_SESSION['error'])): ?>
-    <script>window.addEventListener('load', () => setTimeout(() => alert(<?= json_encode($_SESSION['error']) ?>), 150));</script>
+    <div class="alert alert-danger alert-dismissible fade show py-2 mb-3" role="alert">
+        <i class="fas fa-exclamation-circle me-1"></i><?= htmlspecialchars($_SESSION['error']) ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+    <script>document.addEventListener('DOMContentLoaded', () => alert(<?= json_encode($_SESSION['error']) ?>));</script>
     <?php unset($_SESSION['error']); ?>
 <?php endif; ?>
 
