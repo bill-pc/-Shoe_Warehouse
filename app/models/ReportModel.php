@@ -1157,4 +1157,28 @@ class ReportModel
             'export_records_needed' => (int)($recRow['exp_rec'] ?? 0),
         ];
     }
+
+    /**
+     * THỐNG KÊ PHIẾU ĐỀ NGHỊ CẦN DUYỆT CHO CHỦ CỬA HÀNG (OWNER)
+     */
+    public function getOwnerPendingRequestStats(): array
+    {
+        $res = pg_query(
+            $this->conn,
+            "SELECT
+                COUNT(*) FILTER (WHERE UPPER(request_type) = 'IMPORT') AS imp_cnt,
+                COUNT(*) FILTER (WHERE UPPER(request_type) = 'EXPORT') AS exp_cnt
+             FROM requests
+             WHERE is_deleted = false
+               AND status IN ('Chờ duyệt', 'Đang xử lý')"
+        );
+        $row = $res ? (pg_fetch_assoc($res) ?: []) : [];
+        $imp = (int)($row['imp_cnt'] ?? 0);
+        $exp = (int)($row['exp_cnt'] ?? 0);
+        return [
+            'import_pending' => $imp,
+            'export_pending' => $exp,
+            'total_pending'  => $imp + $exp,
+        ];
+    }
 }

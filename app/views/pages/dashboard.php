@@ -115,6 +115,21 @@
                 </div>
             </a>
         </div>
+        <?php if (strtoupper($_SESSION['role'] ?? '') === 'OWNER'):
+            $owPend = $owner_pending_requests ?? ['import_pending' => 0, 'export_pending' => 0, 'total_pending' => 0];
+        ?>
+            <div class="flex-fill" style="min-width: 180px;">
+                <a href="index.php?page=owner_imports" class="text-decoration-none">
+                    <div class="card p-3 border-0 shadow-sm border-start border-warning border-4 h-100">
+                        <p class="mb-1 text-secondary">Phiếu đề nghị cần duyệt</p>
+                        <h5 class="mb-0 text-dark">
+                            <span class="text-primary"><?= (int)$owPend['import_pending'] ?></span> nhập /
+                            <span class="text-danger"><?= (int)$owPend['export_pending'] ?></span> xuất
+                        </h5>
+                    </div>
+                </a>
+            </div>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 

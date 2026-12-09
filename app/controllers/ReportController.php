@@ -73,6 +73,11 @@ class ReportController
             $data['financial_stats'] = $this->reportModel->getFinancialStats(date('Y-m-01'), date('Y-m-d'));
         }
 
+        // 2e. Nếu là OWNER, lấy số lượng phiếu đề nghị cần duyệt
+        if ($role === 'OWNER') {
+            $data['owner_pending_requests'] = $this->reportModel->getOwnerPendingRequestStats();
+        }
+
         // 3. Nếu là Manager hoặc Owner, lấy thêm dữ liệu phân tích
         if (in_array($role, ['MANAGER', 'OWNER'], true)) {
             $data['top_selling']   = $this->reportModel->getTopSelling(4);
