@@ -182,9 +182,76 @@
         </div>
     </div>
 
-<?php else: ?>
-    <div class="alert alert-info border-0 shadow-sm mb-4">
-        <i class="fas fa-info-circle me-2"></i> Chào <strong><?= htmlspecialchars($_SESSION['full_name'] ?? 'bạn') ?></strong>, hãy kiểm tra bản đồ kho bên dưới để bắt đầu nhặt hàng nhé!
+<?php elseif (strtoupper($_SESSION['role'] ?? '') === 'STAFF'): ?>
+    <?php $stDash = $staff_dash_stats ?? ['today_import_tickets' => 0, 'today_export_tickets' => 0, 'diff_import_records' => 0, 'diff_export_records' => 0]; ?>
+    <div class="d-flex flex-wrap gap-3 mb-4 cards">
+        <div class="flex-fill" style="min-width: 150px;">
+            <a href="index.php?page=staff_ticket_history" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-primary border-4 h-100">
+                    <p class="mb-1 text-secondary">Phiếu nhập hôm nay</p>
+                    <h5 class="mb-0 text-primary"><?= number_format((int)$stDash['today_import_tickets']) ?> phiếu</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 150px;">
+            <a href="index.php?page=staff_ticket_history" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-info border-4 h-100">
+                    <p class="mb-1 text-secondary">Phiếu xuất hôm nay</p>
+                    <h5 class="mb-0 text-info"><?= number_format((int)$stDash['today_export_tickets']) ?> phiếu</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 150px;">
+            <a href="index.php?page=warehouse_records&record_type=IMPORT" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-warning border-4 h-100">
+                    <p class="mb-1 text-secondary">Biên bản nhập sai lệch</p>
+                    <h5 class="mb-0 text-warning"><?= number_format((int)$stDash['diff_import_records']) ?> biên bản</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 150px;">
+            <a href="index.php?page=warehouse_records&record_type=EXPORT" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-danger border-4 h-100">
+                    <p class="mb-1 text-secondary">Biên bản xuất sai lệch</p>
+                    <h5 class="mb-0 text-danger"><?= number_format((int)$stDash['diff_export_records']) ?> biên bản</h5>
+                </div>
+            </a>
+        </div>
+    </div>
+
+<?php elseif (strtoupper($_SESSION['role'] ?? '') === 'ACCOUNTANT'): ?>
+    <?php $accDash = $accountant_dash_stats ?? ['po_needed' => 0, 'import_tickets_needed' => 0, 'export_tickets_needed' => 0, 'import_records_needed' => 0, 'export_records_needed' => 0]; ?>
+    <div class="d-flex flex-wrap gap-3 mb-4 cards">
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=purchase_orders" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-primary border-4 h-100">
+                    <p class="mb-1 text-secondary">Tổng đơn hàng cần tạo</p>
+                    <h5 class="mb-0 text-primary"><?= number_format((int)$accDash['po_needed']) ?> đơn hàng</h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=ticket_create&type=IMPORT&view=warehouse" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-warning border-4 h-100">
+                    <p class="mb-1 text-secondary">Phiếu nhập / xuất cần tạo</p>
+                    <h5 class="mb-0 text-dark">
+                        <span class="text-primary"><?= (int)$accDash['import_tickets_needed'] ?></span> nhập /
+                        <span class="text-danger"><?= (int)$accDash['export_tickets_needed'] ?></span> xuất
+                    </h5>
+                </div>
+            </a>
+        </div>
+        <div class="flex-fill" style="min-width: 180px;">
+            <a href="index.php?page=warehouse_records&record_type=IMPORT" class="text-decoration-none">
+                <div class="card p-3 border-0 shadow-sm border-start border-danger border-4 h-100">
+                    <p class="mb-1 text-secondary">Biên bản nhập / xuất cần tạo</p>
+                    <h5 class="mb-0 text-dark">
+                        <span class="text-primary"><?= (int)$accDash['import_records_needed'] ?></span> nhập /
+                        <span class="text-danger"><?= (int)$accDash['export_records_needed'] ?></span> xuất
+                    </h5>
+                </div>
+            </a>
+        </div>
     </div>
 <?php endif; ?>
 

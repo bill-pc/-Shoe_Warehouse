@@ -1052,4 +1052,109 @@ class ReportModel
             'inactive_users' => (int)($row['inactive_users'] ?? 0),
         ];
     }
+
+    /**
+     * THỐNG KÊ DASHBOARD CHO NHÂN VIÊN KHO (STAFF)
+     */
+    public function getStaffDashboardStats(int $staffId): array
+    {
+        $rTk = pg_query_params(
+            $this->conn,
+            "SELECT
+                COUNT(*) FILTER (WHERE UPPER(ticket_type) = 'IMPORT') AS today_import,
+                COUNT(*) FILTER (WHERE UPPER(ticket_type) = 'EXPORT') AS today_export
+             FROM tickets
+             WHERE is_deleted = false
+               AND staff_id = $1
+               AND DATE(created_at) = CURRENT_DATE",
+            [$staffId]
+        );
+        $tkRow = $rTk ? (pg_fetch_assoc($rTk) ?: []) : [];
+
+        $rRec = pg_query_params(
+            $this->conn,
+            "SELECT
+                COUNT(DISTINCT wr.record_id) FILTER (WHERE UPPER(wr.record_type) = 'IMPORT') AS diff_import,
+                COUNT(DISTINCT wr.record_id) FILTER (WHERE UPPER(wr.record_type) = 'EXPORT') AS diff_export
+             FROM warehouse_records wr
+             JOIN warehouse_record_details wrd ON wr.record_id = wrd.record_id
+             WHERE wr.staff_id = $1
+               AND wrd.expected_qty <> wrd.actual_qty",
+            [$staffId]
+        );
+        $recRow = $rRec ? (pg_fetch_assoc($rRec) ?: []) : [];
+
+        return [
+            'today_import_tickets' => (int)($tkRow['today_import'] ?? 0),
+            'today_export_tickets' => (int)($tkRow['today_export'] ?? 0),
+            'diff_import_records'  => (int)($recRow['diff_import'] ?? 0),
+            'diff_export_records'  => (int)($recRow['diff_export'] ?? 0),
+        ];
+    }
+
+    /**
+     * THỐNG KÊ DASHBOARD CHO KẾ TOÁN (ACCOUNTANT)
+     */
+    public function getAccountantDashboardStats(): array
+    {
+        // 1. Tổng đơn hàng cần tạo (đề nghị nhập đã duyệt chưa có purchase_orders)
+        $rPo = pg_query(
+            $this->conn,
+            "SELECT COUNT(*) AS c
+             FROM requests r
+             WHERE r.is_deleted = false
+               AND UPPER(r.request_type) = 'IMPORT'
+               AND r.status = 'Đã duyệt'
+               AND NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.request_id = r.request_id)"
+        );
+        $poNeeded = $rPo ? (int)pg_fetch_result($rPo, 0, 'c') : 0;
+
+        // 2a. Phiếu nhập cần tạo (đơn mua hàng chưa có phiếu nhập)
+        $rImpTk = pg_query(
+            $this->conn,
+            "SELECT COUNT(*) AS c
+             FROM purchase_orders po
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM tickets t
+                 WHERE t.order_id = po.order_id AND t.is_deleted = false AND UPPER(t.ticket_type) = 'IMPORT'
+             )"
+        );
+        $impTkNeeded = $rImpTk ? (int)pg_fetch_result($rImpTk, 0, 'c') : 0;
+
+        // 2b. Phiếu xuất cần tạo (đề nghị xuất đã duyệt chưa có phiếu xuất)
+        $rExpTk = pg_query(
+            $this->conn,
+            "SELECT COUNT(*) AS c
+             FROM requests r
+             WHERE r.is_deleted = false
+               AND UPPER(r.request_type) = 'EXPORT'
+               AND r.status = 'Đã duyệt'
+               AND NOT EXISTS (
+                   SELECT 1 FROM tickets t
+                   WHERE t.request_id = r.request_id AND t.is_deleted = false AND UPPER(t.ticket_type) = 'EXPORT'
+               )"
+        );
+        $expTkNeeded = $rExpTk ? (int)pg_fetch_result($rExpTk, 0, 'c') : 0;
+
+        // 3. Biên bản nhập / xuất cần tạo (phiếu đang 'Chờ lập biên bản' chưa có warehouse_records)
+        $rRec = pg_query(
+            $this->conn,
+            "SELECT
+                COUNT(*) FILTER (WHERE UPPER(t.ticket_type) = 'IMPORT') AS imp_rec,
+                COUNT(*) FILTER (WHERE UPPER(t.ticket_type) = 'EXPORT') AS exp_rec
+             FROM tickets t
+             WHERE t.is_deleted = false
+               AND t.status = 'Chờ lập biên bản'
+               AND NOT EXISTS (SELECT 1 FROM warehouse_records wr WHERE wr.ticket_id = t.ticket_id)"
+        );
+        $recRow = $rRec ? (pg_fetch_assoc($rRec) ?: []) : [];
+
+        return [
+            'po_needed'             => $poNeeded,
+            'import_tickets_needed' => $impTkNeeded,
+            'export_tickets_needed' => $expTkNeeded,
+            'import_records_needed' => (int)($recRow['imp_rec'] ?? 0),
+            'export_records_needed' => (int)($recRow['exp_rec'] ?? 0),
+        ];
+    }
 }

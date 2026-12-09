@@ -58,6 +58,16 @@ class ReportController
             $data['hr_stats'] = $this->reportModel->getHrSummaryStats();
         }
 
+        // 2b. Nếu là STAFF, lấy thống kê phiếu hôm nay & biên bản sai lệch
+        if ($role === 'STAFF') {
+            $data['staff_dash_stats'] = $this->reportModel->getStaffDashboardStats((int)($_SESSION['user_id'] ?? 0));
+        }
+
+        // 2c. Nếu là ACCOUNTANT, lấy thống kê đơn hàng / phiếu / biên bản cần tạo
+        if ($role === 'ACCOUNTANT') {
+            $data['accountant_dash_stats'] = $this->reportModel->getAccountantDashboardStats();
+        }
+
         // 3. Nếu là Manager, lấy thêm dữ liệu phân tích
         if ($role === 'MANAGER') {
             $data['top_selling']   = $this->reportModel->getTopSelling(4);
