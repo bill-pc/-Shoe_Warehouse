@@ -39,8 +39,7 @@ $current_category = $current_category ?? null;
             <?php if (empty($categories)): ?>
                 <div class="col-12 text-center py-5 text-muted">Chưa có danh mục nào.</div>
             <?php else: foreach ($categories as $cat):
-                $logoFileName = !empty($cat['logo']) ? $cat['logo'] : 'default_brand.jpg';
-                $logoPath = 'assets/img_logo/' . $logoFileName;
+                $logoPath = resolveAssetUrl($cat['logo'] ?? '', 'assets/img_logo/', 'default_brand.png');
             ?>
                 <div class="col">
                     <div class="card brand-card h-100 border-0 shadow-sm text-center">
